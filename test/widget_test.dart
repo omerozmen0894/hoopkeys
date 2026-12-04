@@ -6,8 +6,8 @@ void main() {
     await tester.pumpWidget(const TapDropArenaApp(firebaseReady: false));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Hoop Keys'), findsOneWidget);
-    expect(find.text('Giris Yap'), findsOneWidget);
-    expect(find.text('Sifremi unuttum'), findsOneWidget);
+    expect(find.text('Giriş Yap'), findsOneWidget);
+    expect(find.text('Şifremi unuttum'), findsOneWidget);
+    expect(find.text('Misafir Olarak Başla'), findsOneWidget);
   });
 }

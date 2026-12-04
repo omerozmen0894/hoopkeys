@@ -1,7 +1,7 @@
 name: tap_drop_arena
 description: A Flutter and Firebase multiplayer obstacle-drop mobile game.
 publish_to: "none"
-version: 1.1.1+11
+version: 1.2.0+12
 
 environment:
   sdk: ">=3.7.0 <4.0.0"
@@ -13,6 +13,7 @@ dependencies:
   firebase_auth: ^5.5.1
   firebase_core: ^3.12.1
   shared_preferences: ^2.5.3
+  audioplayers: ^6.1.0
   uuid: ^4.5.1
 
 dev_dependencies:
@@ -22,3 +23,27 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/audio/
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/Barlow-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Barlow-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Barlow-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Barlow-Bold.ttf
+          weight: 700
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/BarlowCondensed-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf
+          weight: 800
+          style: italic
