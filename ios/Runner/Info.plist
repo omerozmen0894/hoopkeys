@@ -41,9 +41,9 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<!-- AdMob app id. Google's public TEST id: replace with the "Hoop Keys (iOS)" app id from AdMob before release. -->
+	<!-- AdMob app id: "Hoop Keys" (iOS). -->
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>ca-app-pub-5053181094115035~1636900625</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Sana daha ilgili reklamlar gösterebilmek için bu izni istiyoruz. İzin vermesen de oyun aynen çalışır; yalnızca reklamlar kişiselleştirilmez.</string>
 	<key>SKAdNetworkItems</key>
