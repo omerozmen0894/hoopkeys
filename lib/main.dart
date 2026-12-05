@@ -957,121 +957,129 @@ class _GameShellState extends State<GameShell> {
         if (!didPop && _tab != 0) goMenu();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: _tab,
-            children: [
-              for (final (i, child)
-                  in [
-                    MainMenuScreen(
-                      playerName: _playerName,
-                      coins: _coins,
-                      premium: _premium,
-                      seasonXp: _seasonXp,
-                      bestStreak: _bestStreak,
-                      activeSkin: _activeSkin,
-                      dailyWins: _dailyWins,
-                      dailyBonusCoins: _dailyBonusCoins,
-                      dailyStars: _dailyStars,
-                      dailyClaimMask: _dailyClaimMask,
-                      unlockedLevelIndex: _unlockedLevelIndex,
-                      totalStars: _totalStars,
-                      totalWins: _totalWins,
-                      lastLoginRewardKey: _lastLoginRewardKey,
-                      lives: _lives,
-                      achievementMask: _achievementMask,
-                      seasonRewardKey: _seasonRewardKey,
-                      chestClaimMask: _chestClaimMask,
-                      skinShards: _skinShards,
-                      inviteCode: _inviteCode,
-                      onOpen: (value) => setState(() => _tab = value),
-                      onContinue: continueGame,
-                      onClaimChest: _claimChest,
-                      onClaimInviteReward: _claimInviteReward,
-                    ),
-                    PlayScreen(
-                      backend: _backend,
-                      playerName: _playerName,
-                      coins: _coins,
-                      lives: _lives,
-                      nextLifeIn: _nextLifeIn,
-                      refillPrice: lifeRefillPrice,
-                      routeJokers: _routeJokers,
-                      breakerJokers: _breakerJokers,
-                      keyJokers: _keyJokers,
-                      premium: _premium,
-                      activeSkin: _activeSkin,
-                      activeCourtTheme: _activeCourtTheme,
-                      selectedLevelIndex: _selectedLevelIndex,
-                      unlockedLevelIndex: _unlockedLevelIndex,
-                      onLevelSelected:
-                          (value) =>
-                              setState(() => _selectedLevelIndex = value),
-                      onLevelCompleted: _unlockNext,
-                      onRunCompleted: _recordLevelFinish,
-                      onRunFailed: _loseLife,
-                      onCoinsEarned: _addCoins,
-                      onSpendJoker: _spendJoker,
-                      onRefillLives: _buyLifeRefill,
-                      onOutOfLives: outOfLives,
-                      onBack: goMenu,
-                    ),
-                    LeaderboardScreen(backend: _backend, onBack: goMenu),
-                    ArenaScreen(
-                      backend: _backend,
-                      playerName: _playerName,
-                      selectedLevelIndex: _selectedLevelIndex,
-                      onLevelSelected:
-                          (value) =>
-                              setState(() => _selectedLevelIndex = value),
-                      onBack: goMenu,
-                    ),
-                    StoreScreen(
-                      coins: _coins,
-                      lives: _lives,
-                      nextLifeIn: _nextLifeIn,
-                      refillPrice: lifeRefillPrice,
-                      onRefillLives: _buyLifeRefill,
-                      premium: _premium,
-                      activeSkin: _activeSkin,
-                      ownedSkins: _ownedSkins,
-                      skinShards: _skinShards,
-                      activeCourtTheme: _activeCourtTheme,
-                      ownedCourtThemes: _ownedCourtThemes,
-                      onEquipSkin: _equipSkin,
-                      onBuySkin: _buySkin,
-                      onCraftSkin: _craftSkin,
-                      onEquipCourtTheme: _equipCourtTheme,
-                      onBuyCourtTheme: _buyCourtTheme,
-                      onBuyJokerPack: _buyJokerPack,
-                      onActivatePremium: _activatePremium,
-                      onBack: goMenu,
-                    ),
-                    HowToPlayScreen(onBack: goMenu),
-                    AccountScreen(
-                      backend: _backend,
-                      playerName: _playerName,
-                      email: widget.player.emailLabel,
-                      canDeleteAccount: widget.player.isFirebaseBacked,
-                      coins: _coins,
-                      premium: _premium,
-                      seasonXp: _seasonXp,
-                      bestStreak: _bestStreak,
-                      currentStreak: _currentStreak,
-                      totalStars: _totalStars,
-                      totalWins: _totalWins,
-                      lives: _lives,
-                      achievementMask: _achievementMask,
-                      activeSkin: _activeSkin,
-                      onSignOut: () => _signOut(context),
-                      onChanged: (value) => setState(() => _playerName = value),
-                      onBack: goMenu,
-                    ),
-                  ].indexed)
-                // Hidden tabs keep their state but must not tick: a game left
-                // running in the background would burn time and lives.
-                TickerMode(enabled: i == _tab, child: child),
-            ],
+        body: HkArenaBackdrop(
+          child: SafeArea(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                for (final (i, child)
+                    in [
+                      MainMenuScreen(
+                        playerName: _playerName,
+                        coins: _coins,
+                        premium: _premium,
+                        seasonXp: _seasonXp,
+                        bestStreak: _bestStreak,
+                        activeSkin: _activeSkin,
+                        dailyWins: _dailyWins,
+                        dailyBonusCoins: _dailyBonusCoins,
+                        dailyStars: _dailyStars,
+                        dailyClaimMask: _dailyClaimMask,
+                        unlockedLevelIndex: _unlockedLevelIndex,
+                        totalStars: _totalStars,
+                        totalWins: _totalWins,
+                        lastLoginRewardKey: _lastLoginRewardKey,
+                        lives: _lives,
+                        achievementMask: _achievementMask,
+                        seasonRewardKey: _seasonRewardKey,
+                        chestClaimMask: _chestClaimMask,
+                        skinShards: _skinShards,
+                        inviteCode: _inviteCode,
+                        onOpen: (value) => setState(() => _tab = value),
+                        onContinue: continueGame,
+                        onClaimChest: _claimChest,
+                        onClaimInviteReward: _claimInviteReward,
+                      ),
+                      PlayScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        coins: _coins,
+                        lives: _lives,
+                        nextLifeIn: _nextLifeIn,
+                        refillPrice: lifeRefillPrice,
+                        routeJokers: _routeJokers,
+                        breakerJokers: _breakerJokers,
+                        keyJokers: _keyJokers,
+                        premium: _premium,
+                        activeSkin: _activeSkin,
+                        activeCourtTheme: _activeCourtTheme,
+                        selectedLevelIndex: _selectedLevelIndex,
+                        unlockedLevelIndex: _unlockedLevelIndex,
+                        onLevelSelected:
+                            (value) =>
+                                setState(() => _selectedLevelIndex = value),
+                        onLevelCompleted: _unlockNext,
+                        onRunCompleted: _recordLevelFinish,
+                        onRunFailed: _loseLife,
+                        onCoinsEarned: _addCoins,
+                        onSpendJoker: _spendJoker,
+                        onRefillLives: _buyLifeRefill,
+                        onOutOfLives: outOfLives,
+                        onBack: goMenu,
+                      ),
+                      LeaderboardScreen(backend: _backend, onBack: goMenu),
+                      ArenaScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        selectedLevelIndex: _selectedLevelIndex,
+                        onLevelSelected:
+                            (value) =>
+                                setState(() => _selectedLevelIndex = value),
+                        onBack: goMenu,
+                      ),
+                      StoreScreen(
+                        coins: _coins,
+                        lives: _lives,
+                        nextLifeIn: _nextLifeIn,
+                        refillPrice: lifeRefillPrice,
+                        onRefillLives: _buyLifeRefill,
+                        premium: _premium,
+                        activeSkin: _activeSkin,
+                        ownedSkins: _ownedSkins,
+                        skinShards: _skinShards,
+                        activeCourtTheme: _activeCourtTheme,
+                        ownedCourtThemes: _ownedCourtThemes,
+                        onEquipSkin: _equipSkin,
+                        onBuySkin: _buySkin,
+                        onCraftSkin: _craftSkin,
+                        onEquipCourtTheme: _equipCourtTheme,
+                        onBuyCourtTheme: _buyCourtTheme,
+                        onBuyJokerPack: _buyJokerPack,
+                        onActivatePremium: _activatePremium,
+                        onBack: goMenu,
+                      ),
+                      HowToPlayScreen(onBack: goMenu),
+                      AccountScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        email: widget.player.emailLabel,
+                        canDeleteAccount: widget.player.isFirebaseBacked,
+                        coins: _coins,
+                        premium: _premium,
+                        seasonXp: _seasonXp,
+                        bestStreak: _bestStreak,
+                        currentStreak: _currentStreak,
+                        totalStars: _totalStars,
+                        totalWins: _totalWins,
+                        lives: _lives,
+                        achievementMask: _achievementMask,
+                        activeSkin: _activeSkin,
+                        onSignOut: () => _signOut(context),
+                        onChanged:
+                            (value) => setState(() => _playerName = value),
+                        onBack: goMenu,
+                      ),
+                    ].indexed)
+                  // Hidden tabs keep their state but must not tick: a game left
+                  // running in the background would burn time and lives.
+                  TickerMode(
+                    enabled: i == _tab,
+                    // Menu and play screen lay themselves out; the other tabs
+                    // read best as a centred column on tablets.
+                    child: i <= 1 ? child : _TabletColumn(child: child),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1087,6 +1095,24 @@ class _GameShellState extends State<GameShell> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => AuthGate(firebaseReady: Firebase.apps.isNotEmpty),
+      ),
+    );
+  }
+}
+
+/// Keeps list screens to a readable width on tablets, centred.
+class _TabletColumn extends StatelessWidget {
+  const _TabletColumn({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: child,
       ),
     );
   }
