@@ -29,59 +29,62 @@ class Hk {
   static const bodyFont = 'Barlow';
 
   /// Broadcast-style headline (condensed, extra bold, optional italic).
-  static TextStyle headline(double size,
-          {Color color = text, bool italic = false, double spacing = 0.5}) =>
-      TextStyle(
-        fontFamily: displayFont,
-        fontWeight: FontWeight.w800,
-        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-        fontSize: size,
-        height: 1.0,
-        letterSpacing: spacing,
-        color: color,
-      );
+  static TextStyle headline(
+    double size, {
+    Color color = text,
+    bool italic = false,
+    double spacing = 0.5,
+  }) => TextStyle(
+    fontFamily: displayFont,
+    fontWeight: FontWeight.w800,
+    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+    fontSize: size,
+    height: 1.0,
+    letterSpacing: spacing,
+    color: color,
+  );
 
   static TextStyle title(double size, {Color color = text}) => TextStyle(
-        fontFamily: displayFont,
-        fontWeight: FontWeight.w700,
-        fontSize: size,
-        height: 1.1,
-        letterSpacing: 0.4,
-        color: color,
-      );
+    fontFamily: displayFont,
+    fontWeight: FontWeight.w700,
+    fontSize: size,
+    height: 1.1,
+    letterSpacing: 0.4,
+    color: color,
+  );
 
   static TextStyle label(double size, {Color color = text}) => TextStyle(
-        fontFamily: bodyFont,
-        fontWeight: FontWeight.w600,
-        fontSize: size,
-        height: 1.2,
-        color: color,
-      );
+    fontFamily: bodyFont,
+    fontWeight: FontWeight.w600,
+    fontSize: size,
+    height: 1.2,
+    color: color,
+  );
 
   static TextStyle body(double size, {Color color = textSoft}) => TextStyle(
-        fontFamily: bodyFont,
-        fontWeight: FontWeight.w500,
-        fontSize: size,
-        height: 1.35,
-        color: color,
-      );
+    fontFamily: bodyFont,
+    fontWeight: FontWeight.w500,
+    fontSize: size,
+    height: 1.35,
+    color: color,
+  );
 
   static TextStyle caps(double size, {Color color = textMuted}) => TextStyle(
-        fontFamily: displayFont,
-        fontWeight: FontWeight.w700,
-        fontSize: size,
-        letterSpacing: size * 0.18,
-        color: color,
-      );
+    fontFamily: displayFont,
+    fontWeight: FontWeight.w700,
+    fontSize: size,
+    letterSpacing: size * 0.18,
+    color: color,
+  );
 
   static TextStyle number(double size, {Color color = text}) => TextStyle(
-        fontFamily: displayFont,
-        fontWeight: FontWeight.w800,
-        fontSize: size,
-        height: 1.0,
-        color: color,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      );
+    fontFamily: displayFont,
+    fontWeight: FontWeight.w800,
+    fontSize: size,
+    height: 1.0,
+    color: color,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
 
   static ThemeData theme() {
     final scheme = ColorScheme.fromSeed(
@@ -207,7 +210,10 @@ class Hk {
         labelStyle: body(15, color: textMuted),
         hintStyle: body(15, color: textMuted),
         prefixIconColor: textSoft,
-        border: OutlineInputBorder(borderRadius: r14, borderSide: BorderSide.none),
+        border: OutlineInputBorder(
+          borderRadius: r14,
+          borderSide: BorderSide.none,
+        ),
         enabledBorder: OutlineInputBorder(
           borderRadius: r14,
           borderSide: const BorderSide(color: line),
@@ -247,10 +253,18 @@ class Hk {
         dividerColor: Colors.transparent,
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? const Color(0xff1a0d04) : textSoft),
-        trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? orange : const Color(0x1fffffff)),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) =>
+              s.contains(WidgetState.selected)
+                  ? const Color(0xff1a0d04)
+                  : textSoft,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) =>
+              s.contains(WidgetState.selected)
+                  ? orange
+                  : const Color(0x1fffffff),
+        ),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),
     );
@@ -309,7 +323,12 @@ class HkPanel extends StatelessWidget {
 
 /// Rounded square with a tinted icon.
 class HkIconTile extends StatelessWidget {
-  const HkIconTile({super.key, required this.icon, this.color = Hk.orange, this.size = 40});
+  const HkIconTile({
+    super.key,
+    required this.icon,
+    this.color = Hk.orange,
+    this.size = 40,
+  });
 
   final IconData icon;
   final Color color;
@@ -325,12 +344,19 @@ class HkIconTile extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0.07)],
+          colors: [
+            color.withValues(alpha: 0.24),
+            color.withValues(alpha: 0.07),
+          ],
         ),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: size * 0.52, color: Color.lerp(color, Colors.white, 0.15)),
+      child: Icon(
+        icon,
+        size: size * 0.52,
+        color: Color.lerp(color, Colors.white, 0.15),
+      ),
     );
   }
 }
@@ -393,10 +419,14 @@ class _ArenaBackdropPainter extends CustomPainter {
       light,
       size.height * 0.75,
       Paint()
-        ..shader = RadialGradient(colors: [
-          const Color(0xff9fb8ff).withValues(alpha: 0.10),
-          const Color(0xff9fb8ff).withValues(alpha: 0.0),
-        ]).createShader(Rect.fromCircle(center: light, radius: size.height * 0.75)),
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xff9fb8ff).withValues(alpha: 0.10),
+            const Color(0xff9fb8ff).withValues(alpha: 0.0),
+          ],
+        ).createShader(
+          Rect.fromCircle(center: light, radius: size.height * 0.75),
+        ),
     );
     // Warm glow of the court from below.
     final glowCenter = Offset(size.width / 2, size.height * 1.02);
@@ -404,10 +434,14 @@ class _ArenaBackdropPainter extends CustomPainter {
       glowCenter,
       size.width * 1.1,
       Paint()
-        ..shader = RadialGradient(colors: [
-          accent.withValues(alpha: 0.16),
-          accent.withValues(alpha: 0.0),
-        ]).createShader(Rect.fromCircle(center: glowCenter, radius: size.width * 1.1)),
+        ..shader = RadialGradient(
+          colors: [
+            accent.withValues(alpha: 0.16),
+            accent.withValues(alpha: 0.0),
+          ],
+        ).createShader(
+          Rect.fromCircle(center: glowCenter, radius: size.width * 1.1),
+        ),
     );
     canvas.drawRect(
       rect,
@@ -454,13 +488,14 @@ class _HkPrimaryButtonState extends State<HkPrimaryButton> {
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _down = true) : null,
       onTapCancel: () => setState(() => _down = false),
-      onTapUp: enabled
-          ? (_) {
-              setState(() => _down = false);
-              HapticFeedback.mediumImpact();
-              widget.onPressed!();
-            }
-          : null,
+      onTapUp:
+          enabled
+              ? (_) {
+                setState(() => _down = false);
+                HapticFeedback.mediumImpact();
+                widget.onPressed!();
+              }
+              : null,
       child: AnimatedScale(
         scale: _down ? 0.97 : 1,
         duration: const Duration(milliseconds: 90),
@@ -468,52 +503,60 @@ class _HkPrimaryButtonState extends State<HkPrimaryButton> {
           duration: const Duration(milliseconds: 180),
           opacity: enabled ? 1 : 0.5,
           child: Container(
-          height: widget.height,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xffff9a3c), Hk.orange, Hk.orangeDeep],
-            ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            boxShadow: [
-              BoxShadow(
-                color: Hk.orange.withValues(alpha: _down ? 0.25 : 0.45),
-                blurRadius: 28,
-                spreadRadius: -4,
-                offset: const Offset(0, 10),
+            height: widget.height,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xffff9a3c), Hk.orange, Hk.orangeDeep],
               ),
-            ],
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white.withValues(alpha: 0.18), Colors.white.withValues(alpha: 0)],
-              stops: const [0, 0.55],
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+              boxShadow: [
+                BoxShadow(
+                  color: Hk.orange.withValues(alpha: _down ? 0.25 : 0.45),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
+                ),
+              ],
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(widget.icon, size: 30, color: const Color(0xff1a0d04)),
-              const SizedBox(width: 8),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    widget.label,
-                    maxLines: 1,
-                    style: Hk.headline(28, color: const Color(0xff1a0d04), italic: true, spacing: 1.5),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.18),
+                  Colors.white.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.55],
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(widget.icon, size: 30, color: const Color(0xff1a0d04)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      style: Hk.headline(
+                        28,
+                        color: const Color(0xff1a0d04),
+                        italic: true,
+                        spacing: 1.5,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -561,7 +604,10 @@ class HkQuickAction extends StatelessWidget {
             children: [
               HkIconTile(icon: icon, color: color, size: 38),
               const SizedBox(height: 8),
-              Text(label.toUpperCase(), style: Hk.caps(10.5, color: Hk.textSoft)),
+              Text(
+                label.toUpperCase(),
+                style: Hk.caps(10.5, color: Hk.textSoft),
+              ),
             ],
           ),
         ),
@@ -585,7 +631,10 @@ class HkSectionHeader extends StatelessWidget {
           Container(
             width: 3,
             height: 14,
-            decoration: BoxDecoration(color: Hk.orange, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(
+              color: Hk.orange,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(child: Text(title, style: Hk.caps(12, color: Hk.textSoft))),
@@ -626,12 +675,13 @@ class HkGhostButton extends StatelessWidget {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: enabled
-              ? () {
-                  HapticFeedback.selectionClick();
-                  onPressed!();
-                }
-              : null,
+          onTap:
+              enabled
+                  ? () {
+                    HapticFeedback.selectionClick();
+                    onPressed!();
+                  }
+                  : null,
           child: SizedBox(
             height: height,
             child: Row(

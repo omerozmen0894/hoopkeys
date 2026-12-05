@@ -24,7 +24,9 @@ class _OverlayScrim extends StatelessWidget {
       children: [
         BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 6 * p, sigmaY: 6 * p),
-          child: ColoredBox(color: const Color(0xff02040a).withValues(alpha: 0.62 * p)),
+          child: ColoredBox(
+            color: const Color(0xff02040a).withValues(alpha: 0.62 * p),
+          ),
         ),
         SafeArea(
           child: Center(
@@ -42,7 +44,12 @@ class _OverlayScrim extends StatelessWidget {
   }
 }
 
-double _interval(double t, double begin, double end, [Curve curve = Curves.easeOutCubic]) {
+double _interval(
+  double t,
+  double begin,
+  double end, [
+  Curve curve = Curves.easeOutCubic,
+]) {
   if (t <= begin) return 0;
   if (t >= end) return 1;
   return curve.transform((t - begin) / (end - begin));
@@ -111,9 +118,10 @@ class _LevelResultOverlayState extends State<LevelResultOverlay>
     final run = widget.run;
     final coins = levelCoinReward(run) * (widget.premium ? 2 : 1);
     final xp = levelXpReward(run);
-    final title = run.swish
-        ? 'SWISH!'
-        : run.perfectShot
+    final title =
+        run.swish
+            ? 'SWISH!'
+            : run.perfectShot
             ? 'MÜKEMMEL ATIŞ'
             : 'BASKET!';
     return AnimatedBuilder(
@@ -218,12 +226,19 @@ class _LevelResultOverlayState extends State<LevelResultOverlay>
                         child: Column(
                           children: [
                             HkPrimaryButton(
-                              label: widget.isLastLevel ? 'MENÜYE DÖN' : 'SONRAKİ BÖLÜM',
-                              icon: widget.isLastLevel
-                                  ? Icons.home_rounded
-                                  : Icons.skip_next_rounded,
+                              label:
+                                  widget.isLastLevel
+                                      ? 'MENÜYE DÖN'
+                                      : 'SONRAKİ BÖLÜM',
+                              icon:
+                                  widget.isLastLevel
+                                      ? Icons.home_rounded
+                                      : Icons.skip_next_rounded,
                               height: 58,
-                              onPressed: widget.isLastLevel ? widget.onMenu : widget.onNext,
+                              onPressed:
+                                  widget.isLastLevel
+                                      ? widget.onMenu
+                                      : widget.onNext,
                             ),
                             const SizedBox(height: 10),
                             Row(
@@ -274,7 +289,8 @@ class _StarRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(3, (i) {
-          final start = _LevelResultOverlayState._starStart +
+          final start =
+              _LevelResultOverlayState._starStart +
               i * _LevelResultOverlayState._starGap;
           final pop = _interval(t, start, start + 0.16, Curves.elasticOut);
           final earned = i < rating;
@@ -383,15 +399,21 @@ class _CriteriaCell extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: (earned ? Hk.gold : Colors.white).withValues(alpha: earned ? 0.09 : 0.04),
+          color: (earned ? Hk.gold : Colors.white).withValues(
+            alpha: earned ? 0.09 : 0.04,
+          ),
           border: Border.all(
-            color: (earned ? Hk.gold : Colors.white).withValues(alpha: earned ? 0.35 : 0.08),
+            color: (earned ? Hk.gold : Colors.white).withValues(
+              alpha: earned ? 0.35 : 0.08,
+            ),
           ),
         ),
         child: Column(
           children: [
             Icon(
-              earned ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              earned
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
               size: 16,
               color: earned ? Hk.gold : Hk.textMuted,
             ),
@@ -414,7 +436,11 @@ class _CriteriaCell extends StatelessWidget {
 }
 
 class _RewardPill extends StatelessWidget {
-  const _RewardPill({required this.icon, required this.label, required this.color});
+  const _RewardPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
 
   final IconData icon;
   final String label;
@@ -434,7 +460,10 @@ class _RewardPill extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(width: 6),
-          Text(label, style: Hk.title(15, color: Color.lerp(color, Colors.white, 0.35)!)),
+          Text(
+            label,
+            style: Hk.title(15, color: Color.lerp(color, Colors.white, 0.35)!),
+          ),
         ],
       ),
     );
@@ -488,29 +517,30 @@ class _RunFailedOverlayState extends State<RunFailedOverlay>
     final run = widget.run;
     final (title, tip, icon) = switch (run.failReason) {
       FailReason.timeout => (
-          'SÜRE DOLDU',
-          'Daha direkt bir atış dene; kontrol dokunuşlarını erken kullan.',
-          Icons.timer_off_rounded,
-        ),
+        'SÜRE DOLDU',
+        'Daha direkt bir atış dene; kontrol dokunuşlarını erken kullan.',
+        Icons.timer_off_rounded,
+      ),
       FailReason.caught => (
-          'BEKÇİ YAKALADI',
-          'Kırmızı bekçi yukarıdan iner. Topu ondan uzak bir rotaya sok.',
-          Icons.visibility_rounded,
-        ),
+        'BEKÇİ YAKALADI',
+        'Kırmızı bekçi yukarıdan iner. Topu ondan uzak bir rotaya sok.',
+        Icons.visibility_rounded,
+      ),
       _ => (
-          'TOP DÜŞTÜ',
-          'Topu çemberin üstüne getir; son anda küçük bir dokunuşla düzelt.',
-          Icons.south_rounded,
-        ),
+        'TOP DÜŞTÜ',
+        'Topu çemberin üstüne getir; son anda küçük bir dokunuşla düzelt.',
+        Icons.south_rounded,
+      ),
     };
     final outOfLives = widget.lives <= 0;
     final canRefill = widget.coins >= widget.refillPrice;
     final wait = widget.nextLifeIn;
-    final livesLine = outOfLives
-        ? (wait == null
-            ? 'Canın kalmadı'
-            : 'Canın kalmadı · yeni can ${_minutes(wait)} içinde')
-        : '-1 can · ${widget.lives}/${GameEconomy.maxLives} kaldı';
+    final livesLine =
+        outOfLives
+            ? (wait == null
+                ? 'Canın kalmadı'
+                : 'Canın kalmadı · yeni can ${_minutes(wait)} içinde')
+            : '-1 can · ${widget.lives}/${GameEconomy.maxLives} kaldı';
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -555,9 +585,14 @@ class _RunFailedOverlayState extends State<RunFailedOverlay>
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: Icon(
-                            full ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                            full
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
                             size: 24,
-                            color: full ? Hk.red : Colors.white.withValues(alpha: 0.22),
+                            color:
+                                full
+                                    ? Hk.red
+                                    : Colors.white.withValues(alpha: 0.22),
                           ),
                         );
                       }),
@@ -574,9 +609,10 @@ class _RunFailedOverlayState extends State<RunFailedOverlay>
                       )
                     else
                       HkPrimaryButton(
-                        label: canRefill
-                            ? 'CANLARI DOLDUR · ${widget.refillPrice}'
-                            : 'COIN YETERSİZ',
+                        label:
+                            canRefill
+                                ? 'CANLARI DOLDUR · ${widget.refillPrice}'
+                                : 'COIN YETERSİZ',
                         icon: Icons.favorite_rounded,
                         height: 58,
                         onPressed: canRefill ? widget.onRefill : null,
@@ -644,7 +680,9 @@ class LevelSelectSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Row(
               children: [
-                Expanded(child: Text('BÖLÜMLER', style: Hk.headline(30, italic: true))),
+                Expanded(
+                  child: Text('BÖLÜMLER', style: Hk.headline(30, italic: true)),
+                ),
                 Text(
                   '${math.min(unlockedIndex + 1, total)} / $total AÇIK',
                   style: Hk.caps(11, color: Hk.textSoft),
@@ -678,22 +716,28 @@ class LevelSelectSheet extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: locked
-                              ? const [Color(0xff0c1222), Color(0xff080c18)]
-                              : [
-                                  Color.alphaBlend(
-                                    accent.withValues(alpha: selected ? 0.28 : 0.10),
-                                    const Color(0xff131c33),
-                                  ),
-                                  const Color(0xff0a1020),
-                                ],
+                          colors:
+                              locked
+                                  ? const [Color(0xff0c1222), Color(0xff080c18)]
+                                  : [
+                                    Color.alphaBlend(
+                                      accent.withValues(
+                                        alpha: selected ? 0.28 : 0.10,
+                                      ),
+                                      const Color(0xff131c33),
+                                    ),
+                                    const Color(0xff0a1020),
+                                  ],
                         ),
                         border: Border.all(
-                          color: selected
-                              ? accent
-                              : current
+                          color:
+                              selected
+                                  ? accent
+                                  : current
                                   ? Hk.orange.withValues(alpha: 0.7)
-                                  : Colors.white.withValues(alpha: locked ? 0.05 : 0.10),
+                                  : Colors.white.withValues(
+                                    alpha: locked ? 0.05 : 0.10,
+                                  ),
                           width: selected ? 1.6 : 1,
                         ),
                       ),
@@ -701,17 +745,29 @@ class LevelSelectSheet extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           if (locked)
-                            Icon(Icons.lock_rounded, size: 18, color: Colors.white.withValues(alpha: 0.25))
+                            Icon(
+                              Icons.lock_rounded,
+                              size: 18,
+                              color: Colors.white.withValues(alpha: 0.25),
+                            )
                           else
                             Text(
                               '${index + 1}',
-                              style: Hk.headline(26, italic: true, color: selected ? Colors.white : Hk.text),
+                              style: Hk.headline(
+                                26,
+                                italic: true,
+                                color: selected ? Colors.white : Hk.text,
+                              ),
                             ),
                           if (showdown && !locked)
                             const Positioned(
                               top: 5,
                               right: 6,
-                              child: Icon(Icons.local_fire_department_rounded, size: 13, color: Hk.orange),
+                              child: Icon(
+                                Icons.local_fire_department_rounded,
+                                size: 13,
+                                color: Hk.orange,
+                              ),
                             ),
                           if (current && !selected)
                             Positioned(

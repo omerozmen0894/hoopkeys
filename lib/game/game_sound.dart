@@ -48,7 +48,13 @@ class GameSound {
     for (final cue in _cues.values) {
       unawaited(_load(cue.file, cue.volume, cue.voices));
     }
-    for (final file in const ['win.wav', 'star1.wav', 'star2.wav', 'star3.wav', 'tap.wav']) {
+    for (final file in const [
+      'win.wav',
+      'star1.wav',
+      'star2.wav',
+      'star3.wav',
+      'tap.wav',
+    ]) {
       unawaited(_load(file, 0.8, 1));
     }
   }
@@ -68,7 +74,12 @@ class GameSound {
     _haptic(sfx);
     final cue = _cues[sfx];
     if (cue == null) return;
-    _play(cue.file, cue.volume, cue.voices, Duration(milliseconds: cue.cooldownMs));
+    _play(
+      cue.file,
+      cue.volume,
+      cue.voices,
+      Duration(milliseconds: cue.cooldownMs),
+    );
   }
 
   void win() => _play('win.wav', 0.85, 1, const Duration(milliseconds: 600));
@@ -76,7 +87,12 @@ class GameSound {
   /// Result-card star reveal, rising in pitch from 1 to 3.
   void star(int index) {
     HapticFeedback.lightImpact();
-    _play('star${index.clamp(1, 3)}.wav', 0.8, 1, const Duration(milliseconds: 60));
+    _play(
+      'star${index.clamp(1, 3)}.wav',
+      0.8,
+      1,
+      const Duration(milliseconds: 60),
+    );
   }
 
   void tap() => _play('tap.wav', 0.6, 1, const Duration(milliseconds: 40));

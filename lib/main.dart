@@ -20,6 +20,11 @@ part 'ui/hk_style.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // A vertical drop game: phones stay in portrait. (Large screens may still
+  // rotate; the play screen keeps the court portrait-shaped there.)
+  unawaited(
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]),
+  );
   unawaited(GameSound.instance.init());
   runApp(const TapDropArenaApp());
 }
@@ -263,9 +268,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: const Color(
-                            0xff0e1528,
-                          ).withValues(alpha: 0.9),
+                          color: const Color(0xff0e1528).withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(26),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.1),
@@ -375,127 +378,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AuthHeroPanel extends StatelessWidget {
-  const AuthHeroPanel({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return legacyBuild(context);
-  }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff12312e), Color(0xff251707), Color(0xff0c1222)],
-        ),
-        border: Border.all(color: const Color(0x3319f5a8)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const RadialGradient(
-                    colors: [
-                      Color(0xfffff1a8),
-                      Color(0xffff7a1a),
-                      Color(0xff8a3710),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xffff7a1a).withValues(alpha: 0.34),
-                      blurRadius: 24,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.sports_basketball,
-                  color: Colors.black87,
-                  size: 34,
-                ),
-              ),
-              const Spacer(),
-              const Chip(
-                avatar: Icon(Icons.emoji_events, size: 16),
-                label: Text('100 Bölüm'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Hoop Keys',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Kapıları aç, topu kontrol et, potaya temiz gir ve genel sıralamada yüksel.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 14),
-          const Row(
-            children: [
-              Expanded(child: AuthStatPill(label: 'Mod', value: 'Solo/Arena')),
-              SizedBox(width: 8),
-              Expanded(child: AuthStatPill(label: 'Skor', value: 'Global')),
-              SizedBox(width: 8),
-              Expanded(child: AuthStatPill(label: 'Giriş', value: 'Misafir')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AuthStatPill extends StatelessWidget {
-  const AuthStatPill({super.key, required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return legacyBuild(context);
-  }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            style: const TextStyle(fontWeight: FontWeight.w900),
           ),
         ],
       ),
@@ -1079,110 +961,113 @@ class _GameShellState extends State<GameShell> {
           child: IndexedStack(
             index: _tab,
             children: [
-              for (final (i, child) in [
-              MainMenuScreen(
-                playerName: _playerName,
-                coins: _coins,
-                premium: _premium,
-                seasonXp: _seasonXp,
-                bestStreak: _bestStreak,
-                activeSkin: _activeSkin,
-                dailyWins: _dailyWins,
-                dailyBonusCoins: _dailyBonusCoins,
-                dailyStars: _dailyStars,
-                dailyClaimMask: _dailyClaimMask,
-                unlockedLevelIndex: _unlockedLevelIndex,
-                totalStars: _totalStars,
-                totalWins: _totalWins,
-                lastLoginRewardKey: _lastLoginRewardKey,
-                lives: _lives,
-                achievementMask: _achievementMask,
-                seasonRewardKey: _seasonRewardKey,
-                chestClaimMask: _chestClaimMask,
-                skinShards: _skinShards,
-                inviteCode: _inviteCode,
-                onOpen: (value) => setState(() => _tab = value),
-                onContinue: continueGame,
-                onClaimChest: _claimChest,
-                onClaimInviteReward: _claimInviteReward,
-              ),
-              PlayScreen(
-                backend: _backend,
-                playerName: _playerName,
-                coins: _coins,
-                lives: _lives,
-                nextLifeIn: _nextLifeIn,
-                refillPrice: lifeRefillPrice,
-                routeJokers: _routeJokers,
-                breakerJokers: _breakerJokers,
-                keyJokers: _keyJokers,
-                premium: _premium,
-                activeSkin: _activeSkin,
-                activeCourtTheme: _activeCourtTheme,
-                selectedLevelIndex: _selectedLevelIndex,
-                unlockedLevelIndex: _unlockedLevelIndex,
-                onLevelSelected:
-                    (value) => setState(() => _selectedLevelIndex = value),
-                onLevelCompleted: _unlockNext,
-                onRunCompleted: _recordLevelFinish,
-                onRunFailed: _loseLife,
-                onCoinsEarned: _addCoins,
-                onSpendJoker: _spendJoker,
-                onRefillLives: _buyLifeRefill,
-                onOutOfLives: outOfLives,
-                onBack: goMenu,
-              ),
-              LeaderboardScreen(backend: _backend, onBack: goMenu),
-              ArenaScreen(
-                backend: _backend,
-                playerName: _playerName,
-                selectedLevelIndex: _selectedLevelIndex,
-                onLevelSelected:
-                    (value) => setState(() => _selectedLevelIndex = value),
-                onBack: goMenu,
-              ),
-              StoreScreen(
-                coins: _coins,
-                lives: _lives,
-                nextLifeIn: _nextLifeIn,
-                refillPrice: lifeRefillPrice,
-                onRefillLives: _buyLifeRefill,
-                premium: _premium,
-                activeSkin: _activeSkin,
-                ownedSkins: _ownedSkins,
-                skinShards: _skinShards,
-                activeCourtTheme: _activeCourtTheme,
-                ownedCourtThemes: _ownedCourtThemes,
-                onEquipSkin: _equipSkin,
-                onBuySkin: _buySkin,
-                onCraftSkin: _craftSkin,
-                onEquipCourtTheme: _equipCourtTheme,
-                onBuyCourtTheme: _buyCourtTheme,
-                onBuyJokerPack: _buyJokerPack,
-                onActivatePremium: _activatePremium,
-                onBack: goMenu,
-              ),
-              HowToPlayScreen(onBack: goMenu),
-              AccountScreen(
-                backend: _backend,
-                playerName: _playerName,
-                email: widget.player.emailLabel,
-                canDeleteAccount: widget.player.isFirebaseBacked,
-                coins: _coins,
-                premium: _premium,
-                seasonXp: _seasonXp,
-                bestStreak: _bestStreak,
-                currentStreak: _currentStreak,
-                totalStars: _totalStars,
-                totalWins: _totalWins,
-                lives: _lives,
-                achievementMask: _achievementMask,
-                activeSkin: _activeSkin,
-                onSignOut: () => _signOut(context),
-                onChanged: (value) => setState(() => _playerName = value),
-                onBack: goMenu,
-              ),
-              ].indexed)
+              for (final (i, child)
+                  in [
+                    MainMenuScreen(
+                      playerName: _playerName,
+                      coins: _coins,
+                      premium: _premium,
+                      seasonXp: _seasonXp,
+                      bestStreak: _bestStreak,
+                      activeSkin: _activeSkin,
+                      dailyWins: _dailyWins,
+                      dailyBonusCoins: _dailyBonusCoins,
+                      dailyStars: _dailyStars,
+                      dailyClaimMask: _dailyClaimMask,
+                      unlockedLevelIndex: _unlockedLevelIndex,
+                      totalStars: _totalStars,
+                      totalWins: _totalWins,
+                      lastLoginRewardKey: _lastLoginRewardKey,
+                      lives: _lives,
+                      achievementMask: _achievementMask,
+                      seasonRewardKey: _seasonRewardKey,
+                      chestClaimMask: _chestClaimMask,
+                      skinShards: _skinShards,
+                      inviteCode: _inviteCode,
+                      onOpen: (value) => setState(() => _tab = value),
+                      onContinue: continueGame,
+                      onClaimChest: _claimChest,
+                      onClaimInviteReward: _claimInviteReward,
+                    ),
+                    PlayScreen(
+                      backend: _backend,
+                      playerName: _playerName,
+                      coins: _coins,
+                      lives: _lives,
+                      nextLifeIn: _nextLifeIn,
+                      refillPrice: lifeRefillPrice,
+                      routeJokers: _routeJokers,
+                      breakerJokers: _breakerJokers,
+                      keyJokers: _keyJokers,
+                      premium: _premium,
+                      activeSkin: _activeSkin,
+                      activeCourtTheme: _activeCourtTheme,
+                      selectedLevelIndex: _selectedLevelIndex,
+                      unlockedLevelIndex: _unlockedLevelIndex,
+                      onLevelSelected:
+                          (value) =>
+                              setState(() => _selectedLevelIndex = value),
+                      onLevelCompleted: _unlockNext,
+                      onRunCompleted: _recordLevelFinish,
+                      onRunFailed: _loseLife,
+                      onCoinsEarned: _addCoins,
+                      onSpendJoker: _spendJoker,
+                      onRefillLives: _buyLifeRefill,
+                      onOutOfLives: outOfLives,
+                      onBack: goMenu,
+                    ),
+                    LeaderboardScreen(backend: _backend, onBack: goMenu),
+                    ArenaScreen(
+                      backend: _backend,
+                      playerName: _playerName,
+                      selectedLevelIndex: _selectedLevelIndex,
+                      onLevelSelected:
+                          (value) =>
+                              setState(() => _selectedLevelIndex = value),
+                      onBack: goMenu,
+                    ),
+                    StoreScreen(
+                      coins: _coins,
+                      lives: _lives,
+                      nextLifeIn: _nextLifeIn,
+                      refillPrice: lifeRefillPrice,
+                      onRefillLives: _buyLifeRefill,
+                      premium: _premium,
+                      activeSkin: _activeSkin,
+                      ownedSkins: _ownedSkins,
+                      skinShards: _skinShards,
+                      activeCourtTheme: _activeCourtTheme,
+                      ownedCourtThemes: _ownedCourtThemes,
+                      onEquipSkin: _equipSkin,
+                      onBuySkin: _buySkin,
+                      onCraftSkin: _craftSkin,
+                      onEquipCourtTheme: _equipCourtTheme,
+                      onBuyCourtTheme: _buyCourtTheme,
+                      onBuyJokerPack: _buyJokerPack,
+                      onActivatePremium: _activatePremium,
+                      onBack: goMenu,
+                    ),
+                    HowToPlayScreen(onBack: goMenu),
+                    AccountScreen(
+                      backend: _backend,
+                      playerName: _playerName,
+                      email: widget.player.emailLabel,
+                      canDeleteAccount: widget.player.isFirebaseBacked,
+                      coins: _coins,
+                      premium: _premium,
+                      seasonXp: _seasonXp,
+                      bestStreak: _bestStreak,
+                      currentStreak: _currentStreak,
+                      totalStars: _totalStars,
+                      totalWins: _totalWins,
+                      lives: _lives,
+                      achievementMask: _achievementMask,
+                      activeSkin: _activeSkin,
+                      onSignOut: () => _signOut(context),
+                      onChanged: (value) => setState(() => _playerName = value),
+                      onBack: goMenu,
+                    ),
+                  ].indexed)
                 // Hidden tabs keep their state but must not tick: a game left
                 // running in the background would burn time and lives.
                 TickerMode(enabled: i == _tab, child: child),
@@ -1290,73 +1175,6 @@ class MainMenuScreen extends StatelessWidget {
       onClaimInviteReward: onClaimInviteReward,
     );
   }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xff07131a), Color(0xff070b14), Color(0xff171008)],
-        ),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-        children: [
-          PremiumLobbyHeader(
-            playerName: playerName,
-            coins: coins,
-            premium: premium,
-            unlockedLevelIndex: unlockedLevelIndex,
-            onAccount: () => onOpen(6),
-          ),
-          const SizedBox(height: 10),
-          MenuHeroCard(
-            unlockedLevelIndex: unlockedLevelIndex,
-            onPlay: onContinue,
-            onArena: () => onOpen(3),
-          ),
-          const SizedBox(height: 12),
-          LevelProgressStrip(unlockedLevelIndex: unlockedLevelIndex),
-          const SizedBox(height: 12),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.12,
-            children: [
-              MenuCard(
-                icon: Icons.leaderboard,
-                title: 'Sıralama',
-                body: 'Günlük, haftalık ve aylık podyum.',
-                onTap: () => onOpen(2),
-              ),
-              MenuCard(
-                icon: Icons.storefront,
-                title: 'Market',
-                body: 'Joker, coin ve premium alanı.',
-                onTap: () => onOpen(4),
-              ),
-              MenuCard(
-                icon: Icons.school,
-                title: 'Nasıl Oynanır',
-                body: 'Atış, kapılar, jokerler ve skor.',
-                onTap: () => onOpen(5),
-              ),
-              MenuCard(
-                icon: Icons.groups,
-                title: 'Arena',
-                body: 'Arkadaşınla oda yarışı.',
-                onTap: () => onOpen(3),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class GameLobbyMenu extends StatelessWidget {
@@ -1418,7 +1236,8 @@ class GameLobbyMenu extends StatelessWidget {
     final nextLevel = unlockedLevelIndex + 1;
     final total = GameLevel.samples.length;
     final progress = (nextLevel / total).clamp(0.0, 1.0);
-    final levelName = GameLevel.samples[unlockedLevelIndex.clamp(0, total - 1)].name;
+    final levelName =
+        GameLevel.samples[unlockedLevelIndex.clamp(0, total - 1)].name;
     return HkArenaBackdrop(
       child: SafeArea(
         child: Center(
@@ -1456,11 +1275,22 @@ class GameLobbyMenu extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('HOOP KEYS', style: Hk.caps(12, color: Hk.orange)),
+                                Text(
+                                  'HOOP KEYS',
+                                  style: Hk.caps(12, color: Hk.orange),
+                                ),
                                 const SizedBox(height: 6),
-                                Text('BÖLÜM $nextLevel', style: Hk.headline(44, italic: true)),
+                                Text(
+                                  'BÖLÜM $nextLevel',
+                                  style: Hk.headline(44, italic: true),
+                                ),
                                 const SizedBox(height: 4),
-                                Text(levelName, maxLines: 1, overflow: TextOverflow.ellipsis, style: Hk.body(15)),
+                                Text(
+                                  levelName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Hk.body(15),
+                                ),
                               ],
                             ),
                           ),
@@ -1473,11 +1303,17 @@ class GameLobbyMenu extends StatelessWidget {
                           Expanded(
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(value: progress, minHeight: 6),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 6,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text('$nextLevel / $total', style: Hk.number(14, color: Hk.textSoft)),
+                          Text(
+                            '$nextLevel / $total',
+                            style: Hk.number(14, color: Hk.textSoft),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 18),
@@ -1488,13 +1324,41 @@ class GameLobbyMenu extends StatelessWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: HkQuickAction(icon: Icons.leaderboard_rounded, label: 'Sıralama', color: Hk.gold, onTap: () => onOpen(2))),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.leaderboard_rounded,
+                        label: 'Sıralama',
+                        color: Hk.gold,
+                        onTap: () => onOpen(2),
+                      ),
+                    ),
                     const SizedBox(width: 8),
-                    Expanded(child: HkQuickAction(icon: Icons.storefront_rounded, label: 'Market', color: Hk.orange, onTap: () => onOpen(4))),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.storefront_rounded,
+                        label: 'Market',
+                        color: Hk.orange,
+                        onTap: () => onOpen(4),
+                      ),
+                    ),
                     const SizedBox(width: 8),
-                    Expanded(child: HkQuickAction(icon: Icons.menu_book_rounded, label: 'Rehber', color: Hk.cyan, onTap: () => onOpen(5))),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.menu_book_rounded,
+                        label: 'Rehber',
+                        color: Hk.cyan,
+                        onTap: () => onOpen(5),
+                      ),
+                    ),
                     const SizedBox(width: 8),
-                    Expanded(child: HkQuickAction(icon: Icons.groups_rounded, label: 'Arena', color: Hk.violet, onTap: () => onOpen(3))),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.groups_rounded,
+                        label: 'Arena',
+                        color: Hk.violet,
+                        onTap: () => onOpen(3),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 22),
@@ -1567,10 +1431,23 @@ class LoginGameMark extends StatelessWidget {
         const _MenuBallEmblem(compact: true),
         const SizedBox(height: 14),
         Text.rich(
-          TextSpan(children: [
-            TextSpan(text: 'HOOP ', style: Hk.headline(48, italic: true, spacing: 2)),
-            TextSpan(text: 'KEYS', style: Hk.headline(48, color: Hk.orange, italic: true, spacing: 2)),
-          ]),
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'HOOP ',
+                style: Hk.headline(48, italic: true, spacing: 2),
+              ),
+              TextSpan(
+                text: 'KEYS',
+                style: Hk.headline(
+                  48,
+                  color: Hk.orange,
+                  italic: true,
+                  spacing: 2,
+                ),
+              ),
+            ],
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
@@ -1619,9 +1496,15 @@ class _PlayerBadge extends StatelessWidget {
                     gradient: LinearGradient(colors: [Hk.orange, Hk.gold]),
                   ),
                   child: Container(
-                    decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xff111a2e)),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(0xff111a2e),
+                    ),
                     alignment: Alignment.center,
-                    child: Text(name.characters.first.toUpperCase(), style: Hk.headline(18)),
+                    child: Text(
+                      name.characters.first.toUpperCase(),
+                      style: Hk.headline(18),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1630,8 +1513,19 @@ class _PlayerBadge extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Hk.label(15)),
-                      Text(premium ? 'PREMIUM' : 'PROFİL', style: Hk.caps(9.5, color: premium ? Hk.gold : Hk.textMuted)),
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Hk.label(15),
+                      ),
+                      Text(
+                        premium ? 'PREMIUM' : 'PROFİL',
+                        style: Hk.caps(
+                          9.5,
+                          color: premium ? Hk.gold : Hk.textMuted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1643,6 +1537,7 @@ class _PlayerBadge extends StatelessWidget {
     );
   }
 }
+
 class _CoinBadge extends StatelessWidget {
   const _CoinBadge({required this.coins});
 
@@ -1672,7 +1567,11 @@ class _CoinBadge extends StatelessWidget {
                 colors: [Color(0xffffe9a8), Hk.gold, Color(0xffc9781a)],
               ),
             ),
-            child: const Icon(Icons.toll_rounded, size: 16, color: Color(0xff5b3b00)),
+            child: const Icon(
+              Icons.toll_rounded,
+              size: 16,
+              color: Color(0xff5b3b00),
+            ),
           ),
           const SizedBox(width: 8),
           Text('$coins', style: Hk.number(18)),
@@ -1681,6 +1580,7 @@ class _CoinBadge extends StatelessWidget {
     );
   }
 }
+
 class _MenuBallEmblem extends StatelessWidget {
   const _MenuBallEmblem({this.compact = false});
 
@@ -1857,57 +1757,91 @@ class _SeasonLeagueStrip extends StatelessWidget {
     final league = PlayerLeague.fromXp(seasonXp);
     final rewardReady =
         seasonXp >= 550 && seasonRewardKey != SeasonReward.currentKey();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.30),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: league.color.withValues(alpha: 0.45)),
-      ),
+    final next = league.ceiling;
+    return HkPanel(
+      accent: league.color,
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: league.color,
-            foregroundColor: Colors.black,
-            child: Icon(league.icon),
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.4),
+                colors: [
+                  Color.lerp(league.color, Colors.white, 0.35)!,
+                  league.color,
+                  Color.lerp(league.color, Colors.black, 0.45)!,
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: league.color.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                ),
+              ],
+            ),
+            child: Icon(league.icon, color: Hk.bg0, size: 28),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${league.name} Ligi',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${league.name.toUpperCase()} LİGİ',
+                        style: Hk.title(19),
+                      ),
+                    ),
+                    Text(
+                      '${hkNumber(seasonXp)} XP',
+                      style: Hk.number(16, color: league.color),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 8),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 8,
-                    value: league.progress,
-                    backgroundColor: Colors.black.withValues(alpha: 0.34),
-                    valueColor: AlwaysStoppedAnimation(league.color),
+                  borderRadius: BorderRadius.circular(99),
+                  child: Stack(
+                    children: [
+                      Container(
+                        height: 7,
+                        color: Colors.white.withValues(alpha: 0.07),
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: league.progress.clamp(0.02, 1.0),
+                        child: Container(
+                          height: 7,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                league.color,
+                                Color.lerp(league.color, Colors.white, 0.4)!,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  rewardReady
+                      ? 'Sezon ödülü hazır  ·  Seri $bestStreak'
+                      : 'Sonraki lig ${hkNumber(next)} XP  ·  Seri $bestStreak',
+                  style: Hk.body(
+                    12,
+                    color: rewardReady ? Hk.gold : Hk.textMuted,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '$seasonXp XP',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-              Text(
-                rewardReady
-                    ? 'Ödül hazır | Seri $bestStreak'
-                    : 'Seri $bestStreak | ${activeSkin.title}',
-                style: const TextStyle(color: Colors.white60, fontSize: 11),
-              ),
-            ],
           ),
         ],
       ),
@@ -1931,66 +1865,98 @@ class _DailyQuestPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = [wins, bonusCoins, stars];
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1628).withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x553be3ff)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.today, color: Color(0xffffc94d), size: 18),
-              SizedBox(width: 7),
+              const HkIconTile(
+                icon: Icons.flag_rounded,
+                color: Hk.cyan,
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('GÜNLÜK GÖREVLER', style: Hk.title(17))),
               Text(
-                'Günlük Görevler',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                '${List.generate(DailyQuest.items.length, (i) => claimMask & (1 << i) != 0).where((c) => c).length}/${DailyQuest.items.length}',
+                style: Hk.number(15, color: Hk.textSoft),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ...List.generate(DailyQuest.items.length, (index) {
             final quest = DailyQuest.items[index];
             final value = values[index];
             final done = value >= quest.target;
             final claimed = claimMask & (1 << index) != 0;
+            final progress = (value / quest.target).clamp(0.0, 1.0);
+            final color = claimed || done ? Hk.gold : Hk.cyan;
             return Padding(
-              padding: EdgeInsets.only(
-                bottom: index == DailyQuest.items.length - 1 ? 0 : 7,
-              ),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Row(
                 children: [
                   Icon(
-                    claimed
-                        ? Icons.verified
-                        : done
-                        ? Icons.card_giftcard
-                        : quest.icon,
-                    color:
-                        claimed || done
-                            ? const Color(0xffffc94d)
-                            : Colors.white60,
+                    claimed ? Icons.check_circle_rounded : quest.icon,
+                    color: claimed || done ? Hk.gold : Hk.textMuted,
                     size: 18,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '${quest.title}  $value/${quest.target}',
-                      style: const TextStyle(fontSize: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                quest.title,
+                                style: Hk.label(
+                                  13.5,
+                                  color: claimed ? Hk.textSoft : Hk.text,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${math.min(value, quest.target)}/${quest.target}',
+                              style: Hk.number(13, color: Hk.textSoft),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            minHeight: 5,
+                            value: progress,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.07,
+                            ),
+                            valueColor: AlwaysStoppedAnimation(color),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    claimed ? '+${quest.rewardCoins}' : '${quest.rewardCoins}c',
-                    style: TextStyle(
-                      color:
-                          claimed || done
-                              ? const Color(0xffffc94d)
-                              : Colors.white54,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: Hk.gold.withValues(alpha: claimed ? 0.16 : 0.07),
+                    ),
+                    child: Text(
+                      claimed
+                          ? '+${quest.rewardCoins}'
+                          : '${quest.rewardCoins}',
+                      style: Hk.number(
+                        13,
+                        color: claimed ? Hk.gold : Hk.textSoft,
+                      ),
                     ),
                   ),
                 ],
@@ -2021,53 +1987,39 @@ class _PlayerProfileStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.favorite, '$lives/${GameEconomy.maxLives}', 'Can'),
-      (Icons.star, '$totalStars', 'Yıldız'),
-      (Icons.sports_score, '$totalWins', 'Bitiş'),
+      (Icons.favorite_rounded, '$lives/${GameEconomy.maxLives}', 'CAN', Hk.red),
+      (Icons.star_rounded, '$totalStars', 'YILDIZ', Hk.gold),
+      (Icons.sports_score_rounded, '$totalWins', 'BİTİŞ', Hk.cyan),
       (
-        Icons.emoji_events,
-        '${AchievementRule.completedCount(achievementMask)}',
-        'Rozet',
+        Icons.emoji_events_rounded,
+        '${AchievementRule.completedCount(achievementMask)}/${AchievementRule.items.length}',
+        'ROZET',
+        Hk.violet,
       ),
     ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) ...[
             Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Column(
                 children: [
-                  Icon(items[i].$1, color: const Color(0xffffc94d), size: 18),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          items[i].$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(items[i].$1, color: items[i].$4, size: 18),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(items[i].$2, style: Hk.number(20)),
                         ),
-                        Text(
-                          items[i].$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 3),
+                  Text(items[i].$3, style: Hk.caps(9.5)),
                 ],
               ),
             ),
@@ -2075,7 +2027,7 @@ class _PlayerProfileStrip extends StatelessWidget {
               Container(
                 width: 1,
                 height: 30,
-                color: Colors.white.withValues(alpha: 0.10),
+                color: Colors.white.withValues(alpha: 0.08),
               ),
           ],
         ],
@@ -2095,42 +2047,41 @@ class DailyRewardCalendar extends StatelessWidget {
     final todayIndex =
         today.difference(DateTime(2026)).inDays.abs() %
         DailyReward.rewards.length;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff131b30).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x55ffc94d)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.card_giftcard, color: Color(0xffffc94d)),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Günlük Ödül Takvimi',
-                  style: TextStyle(fontWeight: FontWeight.w900),
-                ),
+              const HkIconTile(
+                icon: Icons.redeem_rounded,
+                color: Hk.gold,
+                size: 34,
               ),
-              Text(
-                claimedToday ? 'Alındı' : 'Hazır',
-                style: TextStyle(
-                  color:
-                      claimedToday
-                          ? const Color(0xff3be3ff)
-                          : const Color(0xffffc94d),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
+              const SizedBox(width: 10),
+              Expanded(child: Text('GİRİŞ ÖDÜLLERİ', style: Hk.title(17))),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: (claimedToday ? Hk.green : Hk.gold).withValues(
+                    alpha: 0.12,
+                  ),
+                ),
+                child: Text(
+                  claimedToday ? 'BUGÜN ALINDI' : 'HAZIR',
+                  style: Hk.caps(10, color: claimedToday ? Hk.green : Hk.gold),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           SizedBox(
-            height: 82,
+            height: 92,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -2139,49 +2090,64 @@ class DailyRewardCalendar extends StatelessWidget {
               itemBuilder: (context, index) {
                 final reward = DailyReward.rewards[index];
                 final active = index == todayIndex;
+                final big = index == DailyReward.rewards.length - 1;
                 return Container(
-                  width: 82,
-                  padding: const EdgeInsets.all(8),
+                  width: 78,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color:
-                        active
-                            ? const Color(0xffffc94d).withValues(alpha: 0.20)
-                            : Colors.black.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors:
+                          active
+                              ? [
+                                Hk.gold.withValues(alpha: 0.24),
+                                Hk.gold.withValues(alpha: 0.06),
+                              ]
+                              : [
+                                Colors.white.withValues(alpha: 0.05),
+                                Colors.white.withValues(alpha: 0.02),
+                              ],
+                    ),
                     border: Border.all(
                       color:
                           active
-                              ? const Color(0xffffc94d)
-                              : Colors.white.withValues(alpha: 0.10),
+                              ? Hk.gold.withValues(alpha: 0.8)
+                              : Colors.white.withValues(alpha: 0.08),
                     ),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        active && claimedToday
-                            ? Icons.verified
-                            : Icons.card_giftcard,
-                        color: const Color(0xffffc94d),
-                        size: 20,
-                      ),
-                      const SizedBox(height: 5),
                       Text(
-                        reward.title,
+                        reward.title.toUpperCase(),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 11,
+                        style: Hk.caps(
+                          9.5,
+                          color: active ? Hk.gold : Hk.textMuted,
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      Icon(
+                        active && claimedToday
+                            ? Icons.check_circle_rounded
+                            : big
+                            ? Icons.workspace_premium_rounded
+                            : Icons.toll_rounded,
+                        color:
+                            active ? Hk.gold : (big ? Hk.orange : Hk.textSoft),
+                        size: 22,
+                      ),
+                      const SizedBox(height: 4),
                       Text(
-                        reward.summary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 10,
+                        '${reward.coins}',
+                        style: Hk.number(
+                          16,
+                          color: active ? Hk.text : Hk.textSoft,
                         ),
                       ),
                     ],
@@ -2209,40 +2175,37 @@ class LiveEventPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final event = LiveEvent.today();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff101827).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x557dd3fc)),
-      ),
+    return HkPanel(
+      accent: Hk.violet,
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff7cc4ff),
-            foregroundColor: Colors.black,
-            child: Icon(event.icon),
-          ),
-          const SizedBox(width: 10),
+          HkIconTile(icon: event.icon, color: Hk.violet, size: 46),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  event.title,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
+                Text('GÜNÜN ETKİNLİĞİ', style: Hk.caps(10, color: Hk.violet)),
+                const SizedBox(height: 2),
+                Text(event.title, style: Hk.title(17)),
+                const SizedBox(height: 2),
                 Text(
                   event.body,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Chip(label: Text('${unlockedLevelIndex + 1}.B | $skinShards parça')),
+          const SizedBox(width: 10),
+          Column(
+            children: [
+              Text('$skinShards', style: Hk.number(20, color: Hk.violet)),
+              Text('PARÇA', style: Hk.caps(9)),
+            ],
+          ),
         ],
       ),
     );
@@ -2271,27 +2234,27 @@ class ChestRoadPanel extends StatelessWidget {
       for (var i = start; i < math.min(ChestReward.maxChests, start + 4); i++)
         i,
     ];
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff131b30).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x55ffc94d)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.inventory_2, color: Color(0xffffc94d)),
-              SizedBox(width: 8),
+              const HkIconTile(
+                icon: Icons.inventory_2_rounded,
+                color: Hk.orange,
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('SANDIK YOLU', style: Hk.title(17))),
               Text(
-                'Bölüm Sandıkları',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                'Her 5 bölümde bir',
+                style: Hk.body(12, color: Hk.textMuted),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
               for (final index in visible)
@@ -2332,48 +2295,76 @@ class _ChestNode extends StatelessWidget {
     final requiredLevel = (index + 1) * 5;
     final ready = unlockedLevelIndex + 1 >= requiredLevel && !claimed;
     final locked = unlockedLevelIndex + 1 < requiredLevel;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: ready ? onClaim : null,
-      child: Ink(
-        height: 82,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color:
-              ready
-                  ? const Color(0xffffc94d).withValues(alpha: 0.20)
-                  : Colors.black.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: ready ? const Color(0xffffc94d) : Colors.white12,
+    final color =
+        ready
+            ? Hk.gold
+            : claimed
+            ? Hk.green
+            : Hk.textMuted;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: ready ? onClaim : null,
+        child: Ink(
+          height: 92,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors:
+                  ready
+                      ? [
+                        Hk.gold.withValues(alpha: 0.26),
+                        Hk.orange.withValues(alpha: 0.08),
+                      ]
+                      : [
+                        Colors.white.withValues(alpha: 0.05),
+                        Colors.white.withValues(alpha: 0.02),
+                      ],
+            ),
+            border: Border.all(
+              color: ready ? Hk.gold : Colors.white.withValues(alpha: 0.08),
+            ),
+            boxShadow: [
+              if (ready)
+                BoxShadow(
+                  color: Hk.gold.withValues(alpha: 0.25),
+                  blurRadius: 16,
+                  spreadRadius: -4,
+                ),
+            ],
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              claimed
-                  ? Icons.verified
-                  : locked
-                  ? Icons.lock
-                  : Icons.inventory_2,
-              color:
-                  ready || claimed ? const Color(0xffffc94d) : Colors.white54,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'B$requiredLevel',
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-            Text(
-              claimed
-                  ? 'Alındı'
-                  : ready
-                  ? 'Aç'
-                  : 'Kilitli',
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
-            ),
-          ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                claimed
+                    ? Icons.check_circle_rounded
+                    : locked
+                    ? Icons.lock_rounded
+                    : Icons.inventory_2_rounded,
+                color: color,
+                size: ready ? 26 : 22,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'B$requiredLevel',
+                style: Hk.number(16, color: locked ? Hk.textMuted : Hk.text),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                claimed
+                    ? 'ALINDI'
+                    : ready
+                    ? 'AÇ'
+                    : 'KİLİTLİ',
+                style: Hk.caps(9.5, color: color),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2394,485 +2385,49 @@ class InvitePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1628).withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x553be3ff)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: Color(0xff3be3ff),
-            foregroundColor: Colors.black,
-            child: Icon(Icons.group_add),
+          const HkIconTile(
+            icon: Icons.group_add_rounded,
+            color: Hk.cyan,
+            size: 46,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Arkadaş Daveti',
-                  style: TextStyle(fontWeight: FontWeight.w900),
-                ),
-                Text(
-                  'Kodun: $code | Arkadaşına gönder, ödülünü al.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                Text('ARKADAŞ DAVETİ', style: Hk.title(17)),
+                const SizedBox(height: 2),
+                Text.rich(
+                  TextSpan(
+                    style: Hk.body(12.5),
+                    children: [
+                      const TextSpan(text: 'Kodun  '),
+                      TextSpan(
+                        text: code,
+                        style: Hk.number(13.5, color: Hk.cyan),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          FilledButton.tonal(
-            onPressed: claimed ? null : onClaim,
-            child: Text(claimed ? 'Alındı' : 'Ödül'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class PremiumLobbyHeader extends StatelessWidget {
-  const PremiumLobbyHeader({
-    super.key,
-    required this.playerName,
-    required this.coins,
-    required this.premium,
-    required this.unlockedLevelIndex,
-    required this.onAccount,
-  });
-
-  final String playerName;
-  final int coins;
-  final bool premium;
-  final int unlockedLevelIndex;
-  final VoidCallback onAccount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff102b2b), Color(0xff2d1a08), Color(0xff0b1120)],
-        ),
-        border: Border.all(
-          color: const Color(0xffffc94d).withValues(alpha: 0.30),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff7a1a).withValues(alpha: 0.18),
-            blurRadius: 28,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const RadialGradient(
-                    colors: [
-                      Color(0xfffff1a8),
-                      Color(0xffff7a1a),
-                      Color(0xff8a3710),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xffff7a1a).withValues(alpha: 0.38),
-                      blurRadius: 24,
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.key, color: Colors.black87, size: 34),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hoop Keys',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w900),
-                    ),
-                    Text(
-                      playerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: 'Hesap',
-                onPressed: onAccount,
-                icon: const Icon(Icons.person),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.flag,
-                  label: 'Bölüm',
-                  value: '${unlockedLevelIndex + 1}/100',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.monetization_on,
-                  label: premium ? 'P Coin' : 'Coin',
-                  value: '$coins',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.workspace_premium,
-                  label: 'Mod',
-                  value: premium ? 'Premium' : 'Standart',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LobbyStat extends StatelessWidget {
-  const _LobbyStat({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: const Color(0xffffc94d), size: 18),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 10),
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w900),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class MenuHeroCard extends StatelessWidget {
-  const MenuHeroCard({
-    super.key,
-    required this.unlockedLevelIndex,
-    required this.onPlay,
-    required this.onArena,
-  });
-
-  final int unlockedLevelIndex;
-  final VoidCallback onPlay;
-  final VoidCallback onArena;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 190),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff17413d), Color(0xff7a3510), Color(0xff0d1424)],
-        ),
-        border: Border.all(
-          color: const Color(0xffffc94d).withValues(alpha: 0.35),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff7a1a).withValues(alpha: 0.16),
-            blurRadius: 30,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.sports_basketball,
-                size: 64,
-                color: Color(0xffff7a1a),
-              ),
-              const Spacer(),
-              Chip(
-                avatar: const Icon(Icons.bolt, size: 16),
-                label: const Text('Kaldığın yer'),
-                backgroundColor: const Color(
-                  0xffffc94d,
-                ).withValues(alpha: 0.18),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            'Sek, hızlan, fileyi bul.',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Kaldığın bölümden başla. Bonusları topla, engelleri kullan, potaya temiz gir.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 8),
-          Chip(
-            avatar: const Icon(Icons.flag, size: 16),
-            label: Text(
-              'Devam: Bölüm ${unlockedLevelIndex + 1} - ${GameLevel.samples[unlockedLevelIndex].name}',
-            ),
-            backgroundColor: const Color(0xff3be3ff).withValues(alpha: 0.16),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onPlay,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Devam Et'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              IconButton.filledTonal(
-                tooltip: 'Arena',
-                onPressed: onArena,
-                icon: const Icon(Icons.groups),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class LevelProgressStrip extends StatelessWidget {
-  const LevelProgressStrip({super.key, required this.unlockedLevelIndex});
-
-  final int unlockedLevelIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = GameLevel.samples.length;
-    final progress = (unlockedLevelIndex + 1) / total;
-    final start = math.max(0, unlockedLevelIndex - 5);
-    final end = math.min(total, start + 12);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1426),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.route, color: Color(0xff3be3ff)),
-              const SizedBox(width: 8),
-              Text(
-                'Bölüm ilerlemesi',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const Spacer(),
-              Text(
-                '${unlockedLevelIndex + 1}/$total',
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 9,
-              backgroundColor: const Color(0xff1c2640),
-              color: const Color(0xff3be3ff),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 96,
+            child: HkGhostButton(
+              label: claimed ? 'ALINDI' : 'ÖDÜL',
+              icon: claimed ? Icons.check_rounded : Icons.card_giftcard_rounded,
+              color: claimed ? Hk.textMuted : Hk.gold,
+              height: 42,
+              onPressed: claimed ? null : onClaim,
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (var i = start; i < end; i++)
-                _ProgressDot(index: i, unlockedLevelIndex: unlockedLevelIndex),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Geçilen bölümler yeşil, kaldığın bölüm sarı gösterilir.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: Colors.white60),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _ProgressDot extends StatelessWidget {
-  const _ProgressDot({required this.index, required this.unlockedLevelIndex});
-
-  final int index;
-  final int unlockedLevelIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    final completed = index < unlockedLevelIndex;
-    final current = index == unlockedLevelIndex;
-    final locked = index > unlockedLevelIndex;
-    final color =
-        completed
-            ? const Color(0xff3be3ff)
-            : current
-            ? const Color(0xffffc94d)
-            : const Color(0xff1c2640);
-    return Container(
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: locked ? 0.42 : 0.92),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: current ? Colors.white : Colors.white.withValues(alpha: 0.10),
-        ),
-        boxShadow:
-            completed
-                ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.22),
-                    blurRadius: 12,
-                  ),
-                ]
-                : null,
-      ),
-      child: Icon(
-        completed
-            ? Icons.check
-            : current
-            ? Icons.play_arrow
-            : Icons.lock,
-        size: 17,
-        color: completed || current ? Colors.black : Colors.white54,
-      ),
-    );
-  }
-}
-
-class MenuCard extends StatelessWidget {
-  const MenuCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = switch (icon) {
-      Icons.leaderboard => const Color(0xffffc94d),
-      Icons.storefront => const Color(0xff3be3ff),
-      Icons.school => const Color(0xff7cc4ff),
-      Icons.groups => const Color(0xffff7a1a),
-      _ => const Color(0xffffc94d),
-    };
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              accent.withValues(alpha: 0.20),
-              const Color(0xff0e1426),
-              const Color(0xff0c1222),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: accent.withValues(alpha: 0.30)),
-          boxShadow: [
-            BoxShadow(color: accent.withValues(alpha: 0.10), blurRadius: 18),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: accent, size: 32),
-            const Spacer(),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              maxLines: 2,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -3180,25 +2735,28 @@ class _PlayScreenState extends State<PlayScreen>
                         Expanded(
                           child: Padding(
                             padding: boardPadding,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: GameBoard(
-                                run: _run,
-                                skin: widget.activeSkin,
-                                courtTheme: widget.activeCourtTheme,
-                                onNudge: (force) {
-                                  setState(() => _run.nudge(force));
-                                  _playEvents();
-                                },
-                                onAim:
-                                    (force) => setState(() => _run.aim(force)),
-                                onShoot: (force) {
-                                  setState(() => _run.shoot(force));
-                                  _playEvents();
-                                },
-                                onRestart: () {
-                                  if (_showFail) _restart();
-                                },
+                            child: _PortraitCourt(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: GameBoard(
+                                  run: _run,
+                                  skin: widget.activeSkin,
+                                  courtTheme: widget.activeCourtTheme,
+                                  onNudge: (force) {
+                                    setState(() => _run.nudge(force));
+                                    _playEvents();
+                                  },
+                                  onAim:
+                                      (force) =>
+                                          setState(() => _run.aim(force)),
+                                  onShoot: (force) {
+                                    setState(() => _run.shoot(force));
+                                    _playEvents();
+                                  },
+                                  onRestart: () {
+                                    if (_showFail) _restart();
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -3211,9 +2769,10 @@ class _PlayScreenState extends State<PlayScreen>
                             10,
                           ),
                           child: MobileJokerDock(
-                            routeCount: runOver ? 0 : widget.routeJokers,
-                            breakerCount: runOver ? 0 : widget.breakerJokers,
-                            keyCount: runOver ? 0 : widget.keyJokers,
+                            enabled: !runOver,
+                            routeCount: widget.routeJokers,
+                            breakerCount: widget.breakerJokers,
+                            keyCount: widget.keyJokers,
                             onExtraControl: () => _useJoker(PowerUpKind.route),
                             onExtraTime: () => _useJoker(PowerUpKind.breaker),
                             onExtraKey: () => _useJoker(PowerUpKind.key),
@@ -3279,6 +2838,33 @@ class _PlayScreenState extends State<PlayScreen>
               widget.onLevelSelected(index);
             },
           ),
+    );
+  }
+}
+
+/// Keeps the court at most 0.78 wide per unit of height, centred, so levels
+/// laid out for portrait are not stretched on wide or rotated screens.
+class _PortraitCourt extends StatelessWidget {
+  const _PortraitCourt({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(
+          constraints.maxWidth,
+          constraints.maxHeight * 0.78,
+        );
+        return Center(
+          child: SizedBox(
+            width: width,
+            height: constraints.maxHeight,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }
@@ -3776,6 +3362,7 @@ class PlayerLeague {
   ];
 }
 
+/// First-run guide: the three things a player needs, in the game's look.
 class GameTutorialOverlay extends StatelessWidget {
   const GameTutorialOverlay({super.key, required this.onClose});
 
@@ -3783,172 +3370,137 @@ class GameTutorialOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.68),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Center(
-            child: Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.all(16),
+    return _OverlayScrim(
+      progress: 1,
+      child: HkPanel(
+        accent: Hk.orange,
+        glow: true,
+        radius: 26,
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'İLK ATIŞ',
+              textAlign: TextAlign.center,
+              style: Hk.caps(12, color: Hk.orange),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'TOPU AT, POTAYA İNDİR',
+              textAlign: TextAlign.center,
+              style: Hk.headline(34, italic: true, spacing: 0.8),
+            ),
+            const SizedBox(height: 18),
+            const _TutorialStep(
+              number: 1,
+              icon: Icons.swipe_down_alt_rounded,
+              color: Hk.orange,
+              title: 'SÜRÜKLE VE BIRAK',
+              body:
+                  'Topu çek. Beyaz noktalar uçuşun başını, halka atışın gücünü gösterir.',
+            ),
+            const _TutorialStep(
+              number: 2,
+              icon: Icons.touch_app_rounded,
+              color: Hk.cyan,
+              title: 'HAVADA YÖN VER',
+              body:
+                  'Uçan topu kısa bir sürüklemeyle düzelt. Her dokunuş 1 kontrol hakkı harcar.',
+            ),
+            const _TutorialStep(
+              number: 3,
+              icon: Icons.sports_basketball_rounded,
+              color: Hk.gold,
+              title: 'POTAYA İNDİR',
+              body:
+                  'Çemberin içinden geçen top sayılır. Çembere değmeden girerse SWISH!',
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xff0d1424),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xff3be3ff).withValues(alpha: 0.45),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.38),
-                    blurRadius: 28,
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(14),
+                color: Hk.gold.withValues(alpha: 0.08),
+                border: Border.all(color: Hk.gold.withValues(alpha: 0.25)),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.key, color: Color(0xffffc94d), size: 32),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'İlk atış rehberi',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Kırmızı kapılar topu durdurur. Top önce altın anahtarı alir, sonra kapıya çarparsa kapı kalıcı açılır.',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 14),
-                  const GateTutorialDemo(),
-                  const SizedBox(height: 14),
-                  const TutorialLine(
-                    icon: Icons.swipe,
-                    text:
-                        'Topu sürükle ve bırak: atışın yönünü sen belirlersin.',
-                  ),
-                  const TutorialLine(
-                    icon: Icons.key,
-                    text:
-                        'Anahtar topun üstünde durur; elle değil, topla alınınca kapıları açar.',
-                  ),
-                  const TutorialLine(
-                    icon: Icons.sports_basketball,
-                    text:
-                        'Amaç potaya girmek; bonus coinler daha yüksek skor verir.',
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: onClose,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Anladım, başla'),
+                  const Icon(Icons.key_rounded, size: 18, color: Hk.gold),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'İleride: altın anahtarı topla, kırmızı kilitli kapılar açılır.',
+                      style: Hk.body(13),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 18),
+            HkPrimaryButton(label: 'BAŞLA', height: 58, onPressed: onClose),
+          ],
         ),
       ),
     );
   }
 }
 
-class GateTutorialDemo extends StatelessWidget {
-  const GateTutorialDemo({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff070b14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: const Row(
-        children: [
-          Expanded(
-            child: _GateStateBox(
-              label: 'Anahtar',
-              color: Color(0xffffc94d),
-              icon: Icons.key,
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.sports_basketball, color: Color(0xffffc94d)),
-          ),
-          Expanded(
-            child: _GateStateBox(
-              label: 'Açık',
-              color: Color(0xff3be3ff),
-              icon: Icons.lock_open,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GateStateBox extends StatelessWidget {
-  const _GateStateBox({
-    required this.label,
-    required this.color,
+class _TutorialStep extends StatelessWidget {
+  const _TutorialStep({
+    required this.number,
     required this.icon,
+    required this.color,
+    required this.title,
+    required this.body,
   });
 
-  final String label;
+  final int number;
+  final IconData icon;
   final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 74,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(height: 6),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w900)),
-        ],
-      ),
-    );
-  }
-}
-
-class TutorialLine extends StatelessWidget {
-  const TutorialLine({super.key, required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
+  final String title;
+  final String body;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xff3be3ff), size: 20),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              HkIconTile(icon: icon, color: color, size: 46),
+              Positioned(
+                right: -5,
+                top: -5,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Hk.bg1, width: 2),
+                  ),
+                  child: Text('$number', style: Hk.number(11, color: Hk.bg0)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Hk.title(17)),
+                const SizedBox(height: 3),
+                Text(body, style: Hk.body(13.5)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -4027,7 +3579,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 return const EmptyPanel(
                   icon: Icons.cloud_off_rounded,
                   title: 'Sıralama yüklenemedi',
-                  body: 'Bağlantını kontrol et; tablo geri gelince burada görünür.',
+                  body:
+                      'Bağlantını kontrol et; tablo geri gelince burada görünür.',
                 );
               }
               if (!snapshot.hasData) {
@@ -4035,7 +3588,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   child: SizedBox(
                     width: 28,
                     height: 28,
-                    child: CircularProgressIndicator(strokeWidth: 2.4, color: Hk.orange),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Hk.orange,
+                    ),
                   ),
                 );
               }
@@ -4085,24 +3641,15 @@ class TournamentBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weekly = period == LeaderboardPeriod.weekly;
-    return Container(
+    return HkPanel(
+      accent: Hk.gold,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xffffc94d).withValues(alpha: weekly ? 0.22 : 0.12),
-            const Color(0xff0b1120),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x55ffc94d)),
-      ),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: Color(0xffffc94d),
-            foregroundColor: Colors.black,
-            child: Icon(Icons.emoji_events),
+          const HkIconTile(
+            icon: Icons.emoji_events_rounded,
+            color: Hk.gold,
+            size: 44,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -4110,19 +3657,21 @@ class TournamentBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  weekly ? 'Haftalık Turnuva Aktif' : 'Turnuva modu hazır',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  weekly
+                      ? 'HAFTALIK TURNUVA'
+                      : '${period.label.toUpperCase()} YARIŞ',
+                  style: Hk.title(17),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   weekly
-                      ? 'Aynı hafta içindeki toplam skorunla podyuma çık.'
-                      : 'Haftalık sekmeye geç, turnuva skorunu takip et.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ? 'Bu haftaki toplam skorunla podyuma çık.'
+                      : 'Bitirdiğin her bölüm skorunu tabloya ekler.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          Chip(label: Text(period.label)),
         ],
       ),
     );
@@ -4224,7 +3773,9 @@ class _ArenaScreenState extends State<ArenaScreen>
           .timeout(const Duration(seconds: 10));
       if (!widget.backend.canSync) {
         _openLocalRoom(room);
-        _toast('Çevrimdışı: oda yalnızca bu cihazda. Arkadaşınla oynamak için giriş yap.');
+        _toast(
+          'Çevrimdışı: oda yalnızca bu cihazda. Arkadaşınla oynamak için giriş yap.',
+        );
       } else {
         await _watch(room.id);
       }
@@ -4239,7 +3790,9 @@ class _ArenaScreenState extends State<ArenaScreen>
     final code = _roomCode.text.trim().toUpperCase();
     if (code.isEmpty) return;
     if (!widget.backend.canSync) {
-      _toast('Odaya katılmak için giriş yapman ve internet bağlantısı gerekir.');
+      _toast(
+        'Odaya katılmak için giriş yapman ve internet bağlantısı gerekir.',
+      );
       return;
     }
     setState(() => _busy = true);
@@ -4384,51 +3937,50 @@ class ArenaRoomStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final winner = room.winnerName;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1426),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: const Color(0xff3be3ff).withValues(alpha: 0.45),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: HkPanel(
+        accent: Hk.cyan,
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: Hk.cyan.withValues(alpha: 0.14),
+                border: Border.all(color: Hk.cyan.withValues(alpha: 0.5)),
+              ),
+              child: Text(room.id, style: Hk.number(18, color: Hk.cyan)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'B${room.levelIndex + 1}  ·  ODA',
+                    style: Hk.caps(10, color: Hk.textSoft),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${room.hostName} ${room.hostScore == null ? '—' : hkNumber(room.hostScore!)}   ·   '
+                    '${room.guestName ?? 'Rakip bekleniyor'} ${room.guestScore == null ? '' : hkNumber(room.guestScore!)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Hk.label(13),
+                  ),
+                ],
+              ),
+            ),
+            if (winner != null) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.emoji_events_rounded, color: Hk.gold, size: 20),
+              const SizedBox(width: 4),
+              Text(winner, style: Hk.title(14, color: Hk.gold)),
+            ],
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xff3be3ff).withValues(alpha: 0.12),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff3be3ff),
-            foregroundColor: Colors.black,
-            child: Text(room.id.substring(0, 2)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Oda ${room.id}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  '${room.hostName}: ${room.hostScore ?? '-'}   ${room.guestName ?? 'Bekleniyor'}: ${room.guestScore ?? '-'}',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          if (winner != null)
-            Chip(
-              avatar: const Icon(Icons.emoji_events, size: 16),
-              label: Text(winner),
-            ),
-        ],
       ),
     );
   }
@@ -4485,7 +4037,8 @@ class StoreScreen extends StatelessWidget {
       children: [
         GameHeader(
           title: 'Market',
-          subtitle: '$coins coin | Jokerler oyun içinde kullanılır.',
+          subtitle:
+              '${hkNumber(coins)} coin  ·  Jokerler oyun içinde kullanılır.',
           actions: [
             IconButton(
               tooltip: 'Geri',
@@ -4494,64 +4047,72 @@ class StoreScreen extends StatelessWidget {
             ),
           ],
         ),
+        const HkSectionHeader('DESTEK'),
         StoreOffer(
-          icon: Icons.workspace_premium,
+          icon: Icons.workspace_premium_rounded,
+          color: Hk.violet,
           title: premium ? 'Premium Aktif' : 'Premium Mod',
           body:
               premium
                   ? 'Bölüm ödülleri iki kat geliyor.'
-                  : 'Coin kazancını ikiye katlar, ileride reklamsız/özel potalar için hazır.',
+                  : 'Bölüm sonu coin ödüllerin iki katına çıkar.',
           action: premium ? 'Aktif' : 'Aktif Et',
           onTap: premium ? null : onActivatePremium,
         ),
         const SizedBox(height: 10),
         StoreOffer(
           icon: Icons.favorite_rounded,
+          color: Hk.red,
           title: 'Can Paketi',
           body:
               lives >= GameEconomy.maxLives
                   ? 'Canların dolu (${GameEconomy.maxLives}/${GameEconomy.maxLives}).'
                   : 'Canlarını hemen ${GameEconomy.maxLives}/${GameEconomy.maxLives} yapar. Şu an $lives can'
                       '${nextLifeIn == null ? '' : ', yeni can ${math.max(1, nextLifeIn!.inMinutes)} dk içinde'}.',
-          action: '${refillPrice}c',
+          action: '$refillPrice',
           onTap:
               coins >= refillPrice && lives < GameEconomy.maxLives
                   ? () => onRefillLives()
                   : null,
         ),
         const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        const HkSectionHeader('JOKERLER  ·  3 ADETLİK PAKET'),
         StoreOffer(
-          icon: Icons.track_changes,
+          icon: Icons.route_rounded,
+          color: Hk.cyan,
           title: 'Rota Jokeri',
-          body: 'Topu potaya doğru güçlü şekilde yönlendirir. 3 adetlik paket.',
-          action: '180c',
+          body: 'Topu potaya doğru güçlü şekilde yönlendirir.',
+          action: '180',
           onTap: coins >= 180 ? () => onBuyJokerPack(PowerUpKind.route) : null,
         ),
         const SizedBox(height: 10),
         StoreOffer(
-          icon: Icons.hardware,
+          icon: Icons.flash_on_rounded,
+          color: const Color(0xff7cc4ff),
           title: 'Kırıcı Joker',
-          body: 'En yakın duvar veya engeli sahadan kaldırır. 3 adetlik paket.',
-          action: '180c',
+          body: 'Önündeki en yakın engeli sahadan kaldırır.',
+          action: '180',
           onTap:
               coins >= 180 ? () => onBuyJokerPack(PowerUpKind.breaker) : null,
         ),
         const SizedBox(height: 10),
         StoreOffer(
-          icon: Icons.key,
+          icon: Icons.key_rounded,
           title: 'Anahtar Jokeri',
-          body: 'En yakın kapının kilidini direkt açar. 3 adetlik paket.',
-          action: '180c',
+          body: 'En yakın kapının kilidini anında açar.',
+          action: '180',
           onTap: coins >= 180 ? () => onBuyJokerPack(PowerUpKind.key) : null,
         ),
         const SizedBox(height: 18),
-        Text(
-          'Top Skinleri | $skinShards/${SkinCraft.requiredShards} parça',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+        const SizedBox(height: 8),
+        HkSectionHeader(
+          'TOPLAR',
+          trailing: Text(
+            '$skinShards/${SkinCraft.requiredShards} PARÇA',
+            style: Hk.caps(10.5, color: Hk.violet),
+          ),
         ),
-        const SizedBox(height: 10),
         ...BallSkin.values.map(
           (skin) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -4568,13 +4129,8 @@ class StoreScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        Text(
-          'Saha Temaları',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        const HkSectionHeader('SAHALAR'),
         ...CourtTheme.values.map(
           (theme) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -4613,49 +4169,62 @@ class CourtThemeOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff0b1120),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? theme.accent : Colors.white.withValues(alpha: 0.12),
-        ),
-      ),
+    return HkPanel(
+      accent: active ? theme.accent : null,
+      glow: active,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Container(
-            width: 58,
-            height: 42,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [theme.top, theme.mid, theme.bottom],
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 74,
+              height: 52,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [theme.top, theme.mid, theme.bottom],
+                      ),
+                    ),
+                  ),
+                  CustomPaint(painter: _CourtSwatchPainter(theme)),
+                ],
               ),
-              border: Border.all(color: theme.line.withValues(alpha: 0.55)),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(theme.title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
                 Text(
-                  theme.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  theme == CourtTheme.classic
-                      ? 'Varsayılan saha.'
-                      : '${theme.price} coin ile açılır.',
-                  style: const TextStyle(color: Colors.white70),
+                  active
+                      ? 'Şu an sahada.'
+                      : owned
+                      ? 'Senin. Seçip sahaya koy.'
+                      : 'Saha teması, sadece görünüm.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          FilledButton.tonal(
+          const SizedBox(width: 10),
+          HkPriceButton(
+            label:
+                active
+                    ? 'Aktif'
+                    : owned
+                    ? 'Seç'
+                    : '${theme.price}',
+            coin: !active && !owned,
+            color: active ? Hk.green : theme.accent,
             onPressed:
                 active
                     ? null
@@ -4664,18 +4233,52 @@ class CourtThemeOffer extends StatelessWidget {
                     : coins >= theme.price
                     ? onBuy
                     : null,
-            child: Text(
-              active
-                  ? 'Aktif'
-                  : owned
-                  ? 'Seç'
-                  : '${theme.price}c',
-            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _CourtSwatchPainter extends CustomPainter {
+  const _CourtSwatchPainter(this.theme);
+
+  final CourtTheme theme;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withValues(alpha: 0.45);
+    for (var i = 1; i < 5; i++) {
+      final x = size.width * i / 5;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()..color = Colors.black.withValues(alpha: 0.18),
+      );
+    }
+    canvas.drawLine(
+      Offset(0, size.height / 2),
+      Offset(size.width, size.height / 2),
+      line,
+    );
+    canvas.drawCircle(size.center(Offset.zero), size.height * 0.26, line);
+    canvas.drawRect(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, size.height),
+        width: size.width * 0.34,
+        height: size.height * 0.5,
+      ),
+      Paint()..color = theme.accent.withValues(alpha: 0.35),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CourtSwatchPainter oldDelegate) =>
+      oldDelegate.theme != theme;
 }
 
 class SkinOffer extends StatelessWidget {
@@ -4702,60 +4305,69 @@ class SkinOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff0b1120),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? skin.base : Colors.white.withValues(alpha: 0.12),
-        ),
-        boxShadow: [
-          if (active)
-            BoxShadow(color: skin.base.withValues(alpha: 0.18), blurRadius: 18),
-        ],
-      ),
+    final canCraft =
+        !owned &&
+        skin != BallSkin.classic &&
+        shards >= SkinCraft.requiredShards;
+    return HkPanel(
+      accent: active ? skin.base : null,
+      glow: active,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 center: const Alignment(-0.35, -0.45),
                 colors: [skin.highlight, skin.base, skin.shadow],
+                stops: const [0, 0.55, 1],
               ),
               boxShadow: [
                 BoxShadow(
-                  color: skin.base.withValues(alpha: 0.35),
-                  blurRadius: 14,
+                  color: skin.glow.withValues(alpha: 0.45),
+                  blurRadius: 16,
                 ),
               ],
             ),
+            child: CustomPaint(painter: _SkinSeamPainter(skin.seam)),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(skin.title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
                 Text(
-                  skin.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  skin == BallSkin.classic
+                  active
+                      ? 'Şu an elinde.'
+                      : owned
+                      ? 'Senin. Seç ve oyna.'
+                      : skin == BallSkin.classic
                       ? 'Varsayılan top.'
-                      : '${skin.price} coin ile açılır, sadece kozmetik.',
-                  style: const TextStyle(color: Colors.white70),
+                      : 'Sadece görünüm · ${SkinCraft.requiredShards} parçayla da açılır.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton.tonal(
+              HkPriceButton(
+                label:
+                    active
+                        ? 'Aktif'
+                        : owned
+                        ? 'Seç'
+                        : '${skin.price}',
+                coin: !active && !owned,
+                color: active ? Hk.green : Hk.orange,
                 onPressed:
                     active
                         ? null
@@ -4764,26 +4376,69 @@ class SkinOffer extends StatelessWidget {
                         : coins >= skin.price
                         ? onBuy
                         : null,
-                child: Text(
-                  active
-                      ? 'Aktif'
-                      : owned
-                      ? 'Seç'
-                      : '${skin.price}c',
-                ),
               ),
-              if (!owned && skin != BallSkin.classic)
-                TextButton(
-                  onPressed:
-                      shards >= SkinCraft.requiredShards ? onCraft : null,
-                  child: const Text('Parçayla aç'),
+              if (canCraft) ...[
+                const SizedBox(height: 6),
+                HkPriceButton(
+                  label: 'Parçayla aç',
+                  color: Hk.violet,
+                  onPressed: onCraft,
                 ),
+              ],
             ],
           ),
         ],
       ),
     );
   }
+}
+
+class _SkinSeamPainter extends CustomPainter {
+  const _SkinSeamPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final c = size.center(Offset.zero);
+    final seam =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = color.withValues(alpha: 0.75);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawLine(c - Offset(r, 0), c + Offset(r, 0), seam);
+    canvas.drawLine(c - Offset(0, r), c + Offset(0, r), seam);
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: c - Offset(r * 0.95, 0),
+        width: r * 1.3,
+        height: r * 2.1,
+      ),
+      -math.pi / 2,
+      math.pi,
+      false,
+      seam,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: c + Offset(r * 0.95, 0),
+        width: r * 1.3,
+        height: r * 2.1,
+      ),
+      math.pi / 2,
+      math.pi,
+      false,
+      seam,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkinSeamPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class StoreOffer extends StatelessWidget {
@@ -4794,6 +4449,7 @@ class StoreOffer extends StatelessWidget {
     required this.body,
     required this.action,
     this.onTap,
+    this.color = Hk.gold,
   });
 
   final IconData icon;
@@ -4801,36 +4457,110 @@ class StoreOffer extends StatelessWidget {
   final String body;
   final String action;
   final VoidCallback? onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return HkPanel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1426),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xffffc94d),
-            foregroundColor: Colors.black,
-            child: Icon(icon),
-          ),
-          const SizedBox(width: 12),
+          HkIconTile(icon: icon, color: color, size: 48),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                Text(body, style: const TextStyle(color: Colors.white70)),
+                Text(title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
+                Text(body, style: Hk.body(12.5)),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          FilledButton.tonal(onPressed: onTap, child: Text(action)),
+          const SizedBox(width: 10),
+          HkPriceButton(
+            label: action,
+            onPressed: onTap,
+            color: color,
+            coin: int.tryParse(action) != null,
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact pill for prices and small confirmations in lists.
+class HkPriceButton extends StatelessWidget {
+  const HkPriceButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.color = Hk.gold,
+    this.coin = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
+  final bool coin;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap:
+            enabled
+                ? () {
+                  HapticFeedback.selectionClick();
+                  onPressed!();
+                }
+                : null,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient:
+                enabled
+                    ? LinearGradient(
+                      colors: [
+                        color.withValues(alpha: 0.28),
+                        color.withValues(alpha: 0.12),
+                      ],
+                    )
+                    : null,
+            color: enabled ? null : Colors.white.withValues(alpha: 0.04),
+            border: Border.all(
+              color:
+                  enabled
+                      ? color.withValues(alpha: 0.6)
+                      : Colors.white.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (coin) ...[
+                Icon(
+                  Icons.toll_rounded,
+                  size: 15,
+                  color: enabled ? color : Hk.textMuted,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label.toUpperCase(),
+                style: Hk.title(
+                  15,
+                  color: enabled ? Colors.white : Hk.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -4844,48 +4574,99 @@ class HowToPlayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('Atış', 'Topu sürükle ve bırak. Nişan çizgisi atış yönünü gösterir.'),
       (
-        'Anahtarlı Kapılar',
-        'Top altın anahtarı alir, sonra kilitli kapıya çarparsa kapı kalıcı açılır.',
+        Icons.swipe_down_alt_rounded,
+        Hk.orange,
+        'Atış',
+        'Topu sürükle ve bırak. Beyaz noktalar uçuşun başını, topun etrafındaki halka atış gücünü gösterir.',
       ),
       (
-        'Aksiyon Alanları',
-        'Mavi hız şeridi topu potaya iter, turkuaz çekim alanı rotayı yumuşatır.',
+        Icons.touch_app_rounded,
+        Hk.cyan,
+        'Havada kontrol',
+        'Uçan topa kısa bir sürüklemeyle yön ver. Her dokunuş bir kontrol hakkı harcar; hakların üst panelde.',
       ),
-      ('Bonus Coin', 'Riskli rotadaki altın bonuslar skoru ve ödülü artırır.'),
       (
-        'Joker',
-        'Rota topu potaya çeker, kırıcı engeli kaldırır, anahtar kapının kilidini açar.',
+        Icons.sports_basketball_rounded,
+        Hk.gold,
+        'Basket ve swish',
+        'Çemberin içinden aşağı geçen top sayılır. Çembere değmeden girerse SWISH: ekstra puan.',
       ),
-      ('Skor', 'Az hamle, az kontrol ve hızlı basket daha çok puan getirir.'),
-      ('Arena', 'Oda kodu ile arkadaşınla aynı bölümde skor yarışı yaparsın.'),
+      (
+        Icons.key_rounded,
+        Hk.gold,
+        'Anahtarlı kapılar',
+        'Kırmızı kapılar kilitlidir. Top önce altın anahtarı alır, sonra kapıya çarpınca kapı açılır.',
+      ),
+      (
+        Icons.double_arrow_rounded,
+        Hk.cyan,
+        'Aksiyon alanları',
+        'Mavi şerit topu potaya doğru hızlandırır, mor rüzgar yana iter, yeşil alan topu merkezine çeker. Sarı tampon sektirir.',
+      ),
+      (
+        Icons.auto_awesome_rounded,
+        Hk.violet,
+        'Jokerler',
+        'Rota topu potaya yönlendirir, Kırıcı önündeki engeli kaldırır, Anahtar en yakın kapıyı açar.',
+      ),
+      (
+        Icons.star_rounded,
+        Hk.gold,
+        'Yıldızlar ve skor',
+        'Hızlı bitir, az hamle yap, bonus coinleri topla: her biri bir yıldız. Üç yıldız bir can kazandırır.',
+      ),
+      (
+        Icons.favorite_rounded,
+        Hk.red,
+        'Canlar',
+        'Kaçan her atış bir can götürür. Canlar 25 dakikada bir dolar; marketten hemen de doldurabilirsin.',
+      ),
+      (
+        Icons.groups_rounded,
+        Hk.violet,
+        'Arena',
+        'Oda kur, kodu arkadaşına gönder; aynı bölümde skor yarışı yapın.',
+      ),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 18),
       children: [
         GameHeader(
           title: 'Nasıl Oynanır',
-          subtitle: 'İlk bölümden itibaren hedef: temiz atış, doğru rota.',
+          subtitle: 'Temiz atış, doğru rota, üç yıldız.',
           actions: [
             IconButton(
               tooltip: 'Geri',
               onPressed: onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
           ],
         ),
-        ...items.map(
-          (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: StoreOffer(
-              icon: Icons.sports_basketball,
-              title: item.$1,
-              body: item.$2,
-              action: 'OK',
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: HkPanel(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  HkIconTile(icon: item.$1, color: item.$2, size: 44),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.$3.toUpperCase(), style: Hk.title(17)),
+                        const SizedBox(height: 4),
+                        Text(item.$4, style: Hk.body(13.5)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -4936,6 +4717,7 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
+  bool _sound = GameSound.instance.enabled;
   late final TextEditingController _name;
   bool _deletingAccount = false;
 
@@ -4943,6 +4725,18 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.playerName);
+  }
+
+  @override
+  void didUpdateWidget(covariant AccountScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The saved name loads after this screen is built; show it unless the
+    // player is typing.
+    if (oldWidget.playerName != widget.playerName &&
+        _name.text != widget.playerName) {
+      _name.text = widget.playerName;
+    }
+    _sound = GameSound.instance.enabled;
   }
 
   @override
@@ -5020,153 +4814,270 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final league = PlayerLeague.fromXp(widget.seasonXp);
+    final guest = !widget.canDeleteAccount;
+    final initial =
+        widget.playerName.trim().isEmpty
+            ? 'O'
+            : widget.playerName.trim().characters.first.toUpperCase();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
       children: [
         GameHeader(
-          title: 'Hesap',
-          subtitle: 'Profilin sıralamalarda bu adla görünür.',
+          title: 'Profil',
+          subtitle: 'Sıralamalarda bu adla görünürsün.',
           actions: [
             IconButton(
               tooltip: 'Geri',
               onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xff0b1120),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: league.color.withValues(alpha: 0.38)),
-          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: widget.activeSkin.base,
-                    foregroundColor: Colors.black,
-                    child: Icon(league.icon),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              HkPanel(
+                accent: league.color,
+                glow: true,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          '${league.name} Ligi',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        Container(
+                          width: 64,
+                          height: 64,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Hk.panelHi,
+                            border: Border.all(color: league.color, width: 3),
+                            boxShadow: [
+                              BoxShadow(
+                                color: league.color.withValues(alpha: 0.35),
+                                blurRadius: 18,
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            initial,
+                            style: Hk.headline(30, color: league.color),
+                          ),
                         ),
-                        Text(
-                          '${widget.seasonXp} XP | ${widget.activeSkin.title} top',
-                          style: const TextStyle(color: Colors.white70),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.playerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Hk.headline(26, italic: true),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(
+                                    league.icon,
+                                    size: 16,
+                                    color: league.color,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '${league.name.toUpperCase()} LİGİ  ·  ${hkNumber(widget.seasonXp)} XP',
+                                    style: Hk.caps(10.5, color: league.color),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (widget.premium)
+                          const HkIconTile(
+                            icon: Icons.workspace_premium_rounded,
+                            color: Hk.violet,
+                            size: 38,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    GridView.count(
+                      crossAxisCount: 4,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.15,
+                      children: [
+                        _ProfileStat(
+                          label: 'Coin',
+                          value: hkNumber(widget.coins),
+                        ),
+                        _ProfileStat(
+                          label: 'Can',
+                          value: '${widget.lives}/${GameEconomy.maxLives}',
+                        ),
+                        _ProfileStat(
+                          label: 'Yıldız',
+                          value: '${widget.totalStars}',
+                        ),
+                        _ProfileStat(
+                          label: 'Bitiş',
+                          value: '${widget.totalWins}',
+                        ),
+                        _ProfileStat(
+                          label: 'Seri',
+                          value: '${widget.currentStreak}',
+                        ),
+                        _ProfileStat(
+                          label: 'En iyi',
+                          value: '${widget.bestStreak}',
+                        ),
+                        _ProfileStat(
+                          label: 'Rozet',
+                          value:
+                              '${AchievementRule.completedCount(widget.achievementMask)}/${AchievementRule.items.length}',
+                        ),
+                        _ProfileStat(
+                          label: 'Top',
+                          value: widget.activeSkin.title,
                         ),
                       ],
                     ),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      widget.premium
-                          ? Icons.workspace_premium
-                          : Icons.sports_basketball,
-                      size: 16,
-                    ),
-                    label: Text(widget.premium ? 'Premium' : 'Standart'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              const SizedBox(height: 18),
+              const HkSectionHeader('OYUNCU ADI'),
+              Row(
                 children: [
-                  _ProfileStat(label: 'Coin', value: '${widget.coins}'),
-                  _ProfileStat(
-                    label: 'Can',
-                    value: '${widget.lives}/${GameEconomy.maxLives}',
+                  Expanded(
+                    child: TextField(
+                      controller: _name,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _saveName(),
+                      decoration: const InputDecoration(
+                        hintText: 'Oyuncu adı',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
                   ),
-                  _ProfileStat(label: 'Yıldız', value: '${widget.totalStars}'),
-                  _ProfileStat(label: 'Bitiş', value: '${widget.totalWins}'),
-                  _ProfileStat(label: 'Seri', value: '${widget.currentStreak}'),
-                  _ProfileStat(label: 'En iyi', value: '${widget.bestStreak}'),
-                  _ProfileStat(
-                    label: 'Rozet',
-                    value:
-                        '${AchievementRule.completedCount(widget.achievementMask)}',
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 110,
+                    child: HkGhostButton(
+                      label: 'KAYDET',
+                      icon: Icons.check_rounded,
+                      color: Hk.orange,
+                      height: 54,
+                      onPressed: _saveName,
+                    ),
                   ),
                 ],
               ),
+              const SizedBox(height: 18),
+              const HkSectionHeader('AYARLAR'),
+              HkPanel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    const HkIconTile(
+                      icon: Icons.volume_up_rounded,
+                      color: Hk.cyan,
+                      size: 38,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('SES EFEKTLERİ', style: Hk.title(16)),
+                          Text(
+                            'Sekme, file, ödül sesleri',
+                            style: Hk.body(12, color: Hk.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _sound,
+                      onChanged: (value) {
+                        setState(() => _sound = value);
+                        unawaited(GameSound.instance.setEnabled(value));
+                        if (value) GameSound.instance.tap();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const HkSectionHeader('HESAP'),
+              HkPanel(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    HkIconTile(
+                      icon:
+                          guest
+                              ? Icons.person_outline_rounded
+                              : Icons.alternate_email_rounded,
+                      color: Hk.textSoft,
+                      size: 38,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Hk.title(16),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            guest
+                                ? 'Misafir: ilerlemen bu cihazda saklanır. Kaybetmemek için hesapla giriş yap.'
+                                : 'E-posta ile giriş yapıldı; ilerlemen hesabına kayıtlı.',
+                            style: Hk.body(12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              HkGhostButton(
+                label: 'ÇIKIŞ YAP',
+                icon: Icons.logout_rounded,
+                onPressed: widget.onSignOut,
+              ),
+              if (widget.canDeleteAccount) ...[
+                const SizedBox(height: 24),
+                const HkSectionHeader('TEHLİKELİ ALAN'),
+                Text(
+                  'Hesabını silersen ilerlemen, coinlerin ve sıralama verilerin kalıcı olarak kaldırılır.',
+                  style: Hk.body(13),
+                ),
+                const SizedBox(height: 10),
+                HkGhostButton(
+                  label: _deletingAccount ? 'SİLİNİYOR…' : 'HESABIMI SİL',
+                  icon: Icons.delete_forever_rounded,
+                  color: const Color(0xffff8a8a),
+                  onPressed: _deletingAccount ? null : _deleteAccount,
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _name,
-          decoration: const InputDecoration(
-            labelText: 'Oyuncu adi',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: const BorderSide(color: Colors.white12),
-          ),
-          tileColor: const Color(0xff0e1426),
-          leading: const Icon(Icons.email_outlined),
-          title: Text(widget.email),
-          subtitle: const Text('Email ve şifre ile giriş yapıldı.'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _saveName,
-          icon: const Icon(Icons.save_outlined),
-          label: const Text('Kaydet'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: widget.onSignOut,
-          icon: const Icon(Icons.logout),
-          label: const Text('Çıkış Yap'),
-        ),
-        if (widget.canDeleteAccount) ...[
-          const SizedBox(height: 18),
-          const Divider(),
-          const SizedBox(height: 8),
-          Text(
-            'Tehlikeli alan',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: const Color(0xffffb4ab),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Hesabını silersen ilerlemen, coinlerin ve sıralama verilerin kalıcı olarak kaldırılır.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _deletingAccount ? null : _deleteAccount,
-            icon:
-                _deletingAccount
-                    ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : const Icon(Icons.delete_forever_outlined),
-            label: Text(_deletingAccount ? 'Siliniyor...' : 'Hesabımı Sil'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xffffb4ab),
-              side: const BorderSide(color: Color(0xffb3261e)),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -5220,7 +5131,9 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           child: const Text('Vazgeç'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xffb3261e)),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xffb3261e),
+          ),
           onPressed: () {
             if (widget.needsPassword && _password.text.isEmpty) return;
             Navigator.of(context).pop(_password.text);
@@ -5313,7 +5226,12 @@ class _GameBoardState extends State<GameBoard> {
             );
           },
           child: CustomPaint(
-            painter: GamePainter(widget.run, widget.skin, widget.courtTheme),
+            painter: GamePainter(
+              widget.run,
+              widget.skin,
+              widget.courtTheme,
+              pixelRatio: MediaQuery.devicePixelRatioOf(context),
+            ),
             child: const SizedBox.expand(),
           ),
         );
@@ -5382,6 +5300,9 @@ class GameRun {
   Offset velocity;
   Offset aimVector = const Offset(0.10, 0.36);
 
+  /// The player has started aiming (hides the drag hint).
+  bool aimTouched = false;
+
   /// Board width / height on screen. Positions are normalised per axis, so
   /// the vertical ball radius is scaled by this to keep collisions round.
   double aspect = 0.6;
@@ -5414,6 +5335,11 @@ class GameRun {
   bool _inBoost = false;
   int _fxSeed = 0;
 
+  // GameLevel builds these lists on every call; the physics loop reads
+  // them every sub-step, so keep one copy per run.
+  late final List<Offset> coinTargets = level.coinTargets;
+  late final List<Offset> keyTargets = level.keyTargets;
+
   double get ballRadius => (0.023 + level.index * 0.00012).clamp(0.023, 0.034);
   double get _ry => ballRadius * aspect;
   int get maxNudges => math.max(4, 7 - (level.index ~/ 28)) + bonusNudges;
@@ -5442,7 +5368,7 @@ class GameRun {
   }
 
   int get collectedCoins => collectedCoinIndexes.length;
-  int get totalBonusCoins => level.coinTargets.length;
+  int get totalBonusCoins => coinTargets.length;
   int get coinValue => 320 + level.index * 35;
   int get gateCount =>
       obstacles.where((item) => item.kind == ObstacleKind.gate).length;
@@ -5452,11 +5378,40 @@ class GameRun {
     0,
     starterKeys + collectedKeyIndexes.length + bonusKeys - usedKeys,
   );
-  int get totalKeys => starterKeys + level.keyTargets.length + bonusKeys;
+  int get totalKeys => starterKeys + keyTargets.length + bonusKeys;
+
+  /// Where the ball would go in the first moments of a shot with the
+  /// current aim, obstacles included. Drawn as the aim preview.
+  List<Offset> previewPath({double seconds = 0.55, int points = 14}) {
+    final ghost =
+        GameRun(level: level)
+          ..aspect = aspect
+          ..bonusKeys = bonusKeys
+          ..ball = ball
+          .._clock = _clock;
+    for (var i = 0; i < obstacles.length; i++) {
+      ghost.obstacles[i] = obstacles[i];
+    }
+    ghost.collectedKeyIndexes.addAll(collectedKeyIndexes);
+    ghost.shoot(aimVector);
+    final path = <Offset>[];
+    final frames = (seconds * 60).round();
+    final every = math.max(1, frames ~/ points);
+    for (var frame = 1; frame <= frames; frame++) {
+      ghost.step(1 / 60);
+      if (frame % every == 0) path.add(ghost.ball);
+      if (ghost.won || ghost.failed) {
+        path.add(ghost.ball);
+        break;
+      }
+    }
+    return path;
+  }
 
   /// Seconds since the shot (0 before launch).
-  Duration get elapsed =>
-      Duration(microseconds: (_shotTime * Duration.microsecondsPerSecond).round());
+  Duration get elapsed => Duration(
+    microseconds: (_shotTime * Duration.microsecondsPerSecond).round(),
+  );
 
   /// Seconds since the run was created; drives idle animations and the hoop.
   double get animTime => _clock;
@@ -5514,15 +5469,9 @@ class GameRun {
     return events;
   }
 
-  void collectKey(int index) {
-    if (won || failed || collectedKeyIndexes.contains(index)) return;
-    collectedKeyIndexes.add(index);
-    _burst(level.keyTargets[index], const Color(0xffffc94d), count: 12);
-    _emit(GameSfx.key);
-  }
-
   void aim(Offset force) {
     if (won || failed || launched) return;
+    aimTouched = true;
     aimVector = Offset(force.dx.clamp(-0.42, 0.42), force.dy.clamp(0.07, 0.64));
   }
 
@@ -5602,7 +5551,11 @@ class GameRun {
     if (nearestIndex == -1) {
       slowMoSeconds = math.max(slowMoSeconds, 2.0);
       _burst(ball, const Color(0xff7cc4ff), count: 12);
-      _popup(ball - const Offset(0, 0.05), 'YAVAŞ ÇEKİM', const Color(0xff7cc4ff));
+      _popup(
+        ball - const Offset(0, 0.05),
+        'YAVAŞ ÇEKİM',
+        const Color(0xff7cc4ff),
+      );
       return;
     }
     final obstacle = obstacles[nearestIndex];
@@ -5632,7 +5585,11 @@ class GameRun {
     if (nearestGateIndex == -1) {
       bonusKeys++;
       _burst(ball, const Color(0xffffc94d), count: 14);
-      _popup(ball - const Offset(0, 0.05), '+1 ANAHTAR', const Color(0xffffc94d));
+      _popup(
+        ball - const Offset(0, 0.05),
+        '+1 ANAHTAR',
+        const Color(0xffffc94d),
+      );
       return;
     }
     obstacles[nearestGateIndex] = obstacles[nearestGateIndex].copy(open: true);
@@ -5754,7 +5711,11 @@ class GameRun {
         obstacles[obstacleIndex] = obstacle.copy(open: true);
         _burst(obstacle.normalized.center, const Color(0xff3be3ff), count: 16);
         _burst(next, const Color(0xffffc94d), count: 8);
-        _popup(obstacle.normalized.center, 'KİLİT AÇILDI', const Color(0xff3be3ff));
+        _popup(
+          obstacle.normalized.center,
+          'KİLİT AÇILDI',
+          const Color(0xff3be3ff),
+        );
         shake = math.max(shake, 0.35);
         _emit(GameSfx.gate);
         continue;
@@ -5782,9 +5743,9 @@ class GameRun {
       next = _resolveSolidCollision(rect, prev, next, rx, ry);
     }
 
-    for (var i = 0; i < level.coinTargets.length; i++) {
+    for (var i = 0; i < coinTargets.length; i++) {
       if (collectedCoinIndexes.contains(i)) continue;
-      final target = level.coinTargets[i];
+      final target = coinTargets[i];
       if (_dist(next, target) <= rx * 2.9) {
         collectedCoinIndexes.add(i);
         _burst(target, const Color(0xffffc94d), count: 14);
@@ -5793,9 +5754,9 @@ class GameRun {
       }
     }
 
-    for (var i = 0; i < level.keyTargets.length; i++) {
+    for (var i = 0; i < keyTargets.length; i++) {
       if (collectedKeyIndexes.contains(i)) continue;
-      final target = level.keyTargets[i];
+      final target = keyTargets[i];
       if (_dist(next, target) <= rx * 3.4) {
         collectedKeyIndexes.add(i);
         _burst(target, const Color(0xffffc94d), count: 12);
@@ -5966,13 +5927,19 @@ class GameRun {
     final Offset resolved;
     switch (face) {
       case 0:
-        velocity = Offset(velocity.dx * 0.90, -velocity.dy.abs() * 0.58 - 0.035);
+        velocity = Offset(
+          velocity.dx * 0.90,
+          -velocity.dy.abs() * 0.58 - 0.035,
+        );
         resolved = Offset(next.dx, rect.top - ry * 0.15);
       case 1:
         velocity = Offset(velocity.dx * 0.90, velocity.dy.abs() * 0.58 + 0.035);
         resolved = Offset(next.dx, rect.bottom + ry * 0.15);
       case 2:
-        velocity = Offset(-velocity.dx.abs() * 0.70 - 0.045, velocity.dy * 0.94);
+        velocity = Offset(
+          -velocity.dx.abs() * 0.70 - 0.045,
+          velocity.dy * 0.94,
+        );
         resolved = Offset(rect.left - rx * 0.15, next.dy);
       default:
         velocity = Offset(velocity.dx.abs() * 0.70 + 0.045, velocity.dy * 0.94);
@@ -6229,7 +6196,7 @@ class GameLevel {
     GameLevel(
       index: 1,
       name: 'Zıplama Hattı',
-      hint: 'Kapılar kolay. Sarı tampon topu potaya yumuşatır.',
+      hint: 'Sarı tampon topu yukarı sektirir. Duvarın solundan potaya süzül.',
       dropX: 0.76,
       startVX: -0.08,
       goal: Rect.fromLTWH(0.12, 0.88, 0.25, 0.062),
@@ -6254,7 +6221,7 @@ class GameLevel {
     GameLevel(
       index: 2,
       name: 'Rüzgar Odası',
-      hint: 'Mor alan hafif iter. Kapıları aç, rüzgarı yardımcı kullan.',
+      hint: 'Mor rüzgar alanı topu sağa iter; onu yardımcı olarak kullan.',
       dropX: 0.50,
       startVX: 0.03,
       goal: Rect.fromLTWH(0.38, 0.88, 0.24, 0.062),
@@ -6321,7 +6288,7 @@ class GameLevel {
     GameLevel(
       index: 4,
       name: 'Dar Kuyu',
-      hint: 'Az hamle daha çok skor. Kapıları gereksiz açma.',
+      hint: 'Anahtarı al, kilitli kapıdan geç. Az hamle daha çok skor.',
       dropX: 0.82,
       startVX: -0.20,
       goal: Rect.fromLTWH(0.08, 0.90, 0.20, 0.06),
@@ -6817,26 +6784,24 @@ class _ProfileStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 88,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
         children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w900),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, maxLines: 1, style: Hk.number(19)),
           ),
+          const SizedBox(height: 3),
           Text(
-            label,
+            label.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
+            style: Hk.caps(9),
           ),
         ],
       ),
@@ -7324,36 +7289,39 @@ class GameBackend {
       safeOwnedCourt.map((item) => item.id).toList(),
     );
     if (!_canSync(uid)) return;
-    _sync(() => FirebaseFirestore.instance.collection('users').doc(uid).set({
-      'coins': coins,
-      'premium': premium,
-      'routeJokers': routeJokers,
-      'breakerJokers': breakerJokers,
-      'keyJokers': keyJokers,
-      'seasonXp': seasonXp,
-      'dailyKey': key,
-      'dailyWins': dailyWins,
-      'dailyBonusCoins': dailyBonusCoins,
-      'dailyStars': dailyStars,
-      'dailyClaimMask': dailyClaimMask,
-      'bestStreak': bestStreak,
-      'currentStreak': currentStreak,
-      'totalStars': totalStars,
-      'totalWins': totalWins,
-      'lastLoginRewardKey': lastLoginRewardKey,
-      'lives': lives,
-      'lastLifeRefillIso': lifeRefill,
-      'achievementMask': achievementMask,
-      'seasonRewardKey': seasonRewardKey,
-      'chestClaimMask': chestClaimMask,
-      'skinShards': skinShards,
-      'inviteCode': inviteCode.isEmpty ? InviteReward.codeFor(uid) : inviteCode,
-      'activeSkin': safeActive.id,
-      'ownedSkins': safeOwned.map((item) => item.id).toList(),
-      'activeCourtTheme': safeActiveCourt.id,
-      'ownedCourtThemes': safeOwnedCourt.map((item) => item.id).toList(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true)));
+    _sync(
+      () => FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'coins': coins,
+        'premium': premium,
+        'routeJokers': routeJokers,
+        'breakerJokers': breakerJokers,
+        'keyJokers': keyJokers,
+        'seasonXp': seasonXp,
+        'dailyKey': key,
+        'dailyWins': dailyWins,
+        'dailyBonusCoins': dailyBonusCoins,
+        'dailyStars': dailyStars,
+        'dailyClaimMask': dailyClaimMask,
+        'bestStreak': bestStreak,
+        'currentStreak': currentStreak,
+        'totalStars': totalStars,
+        'totalWins': totalWins,
+        'lastLoginRewardKey': lastLoginRewardKey,
+        'lives': lives,
+        'lastLifeRefillIso': lifeRefill,
+        'achievementMask': achievementMask,
+        'seasonRewardKey': seasonRewardKey,
+        'chestClaimMask': chestClaimMask,
+        'skinShards': skinShards,
+        'inviteCode':
+            inviteCode.isEmpty ? InviteReward.codeFor(uid) : inviteCode,
+        'activeSkin': safeActive.id,
+        'ownedSkins': safeOwned.map((item) => item.id).toList(),
+        'activeCourtTheme': safeActiveCourt.id,
+        'ownedCourtThemes': safeOwnedCourt.map((item) => item.id).toList(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+    );
   }
 
   /// Saved on the device first (so guests keep their name too), then synced.
@@ -7850,9 +7818,17 @@ class MobileGameHud extends StatelessWidget {
       children: [
         Row(
           children: [
-            _HudIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Geri', onPressed: onBack),
+            _HudIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Geri',
+              onPressed: onBack,
+            ),
             const SizedBox(width: 8),
-            _HudIconButton(icon: Icons.grid_view_rounded, tooltip: 'Bölümler', onPressed: onLevels),
+            _HudIconButton(
+              icon: Icons.grid_view_rounded,
+              tooltip: 'Bölümler',
+              onPressed: onLevels,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -7869,7 +7845,11 @@ class MobileGameHud extends StatelessWidget {
                 ],
               ),
             ),
-            _HudIconButton(icon: Icons.refresh_rounded, tooltip: 'Yeniden başlat', onPressed: onRestart),
+            _HudIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: 'Yeniden başlat',
+              onPressed: onRestart,
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -7884,12 +7864,22 @@ class MobileGameHud extends StatelessWidget {
             ),
             border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
             boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8)),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
             ],
           ),
           child: Row(
             children: [
-              Expanded(child: HudChip(label: 'SKOR', value: '${run.score}', color: Hk.orange)),
+              Expanded(
+                child: HudChip(
+                  label: 'SKOR',
+                  value: '${run.score}',
+                  color: Hk.orange,
+                ),
+              ),
               const _HudDivider(),
               Expanded(
                 child: HudChip(
@@ -7937,12 +7927,19 @@ class _HudDivider extends StatelessWidget {
   const _HudDivider();
 
   @override
-  Widget build(BuildContext context) =>
-      Container(width: 1, height: 30, color: Colors.white.withValues(alpha: 0.08));
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 30,
+    color: Colors.white.withValues(alpha: 0.08),
+  );
 }
 
 class _HudIconButton extends StatelessWidget {
-  const _HudIconButton({required this.icon, required this.tooltip, required this.onPressed});
+  const _HudIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
   final IconData icon;
   final String tooltip;
@@ -7964,7 +7961,11 @@ class _HudIconButton extends StatelessWidget {
             HapticFeedback.selectionClick();
             onPressed();
           },
-          child: SizedBox(width: 42, height: 42, child: Icon(icon, size: 21, color: Hk.text)),
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(icon, size: 21, color: Hk.text),
+          ),
         ),
       ),
     );
@@ -8013,6 +8014,7 @@ class HudChip extends StatelessWidget {
 class MobileJokerDock extends StatelessWidget {
   const MobileJokerDock({
     super.key,
+    this.enabled = true,
     required this.routeCount,
     required this.breakerCount,
     required this.keyCount,
@@ -8021,6 +8023,7 @@ class MobileJokerDock extends StatelessWidget {
     required this.onExtraKey,
   });
 
+  final bool enabled;
   final int routeCount;
   final int breakerCount;
   final int keyCount;
@@ -8034,7 +8037,7 @@ class MobileJokerDock extends StatelessWidget {
       children: [
         Expanded(
           child: _PowerUpButton(
-            onPressed: routeCount > 0 ? onExtraControl : null,
+            onPressed: enabled && routeCount > 0 ? onExtraControl : null,
             icon: Icons.route_rounded,
             label: 'Rota',
             count: routeCount,
@@ -8044,7 +8047,7 @@ class MobileJokerDock extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: breakerCount > 0 ? onExtraTime : null,
+            onPressed: enabled && breakerCount > 0 ? onExtraTime : null,
             icon: Icons.flash_on_rounded,
             label: 'Kırıcı',
             count: breakerCount,
@@ -8054,7 +8057,7 @@ class MobileJokerDock extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: keyCount > 0 ? onExtraKey : null,
+            onPressed: enabled && keyCount > 0 ? onExtraKey : null,
             icon: Icons.key_rounded,
             label: 'Anahtar',
             count: keyCount,
@@ -8095,13 +8098,14 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _down = true) : null,
       onTapCancel: () => setState(() => _down = false),
-      onTapUp: enabled
-          ? (_) {
-              setState(() => _down = false);
-              HapticFeedback.mediumImpact();
-              widget.onPressed?.call();
-            }
-          : null,
+      onTapUp:
+          enabled
+              ? (_) {
+                setState(() => _down = false);
+                HapticFeedback.mediumImpact();
+                widget.onPressed?.call();
+              }
+              : null,
       child: AnimatedScale(
         scale: _down ? 0.96 : 1,
         duration: const Duration(milliseconds: 90),
@@ -8117,20 +8121,33 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color.alphaBlend(color.withValues(alpha: 0.16), const Color(0xe6121a30)),
+                  Color.alphaBlend(
+                    color.withValues(alpha: 0.16),
+                    const Color(0xe6121a30),
+                  ),
                   const Color(0xe60a1020),
                 ],
               ),
-              border: Border.all(color: color.withValues(alpha: enabled ? 0.45 : 0.15)),
+              border: Border.all(
+                color: color.withValues(alpha: enabled ? 0.45 : 0.15),
+              ),
               boxShadow: [
                 if (enabled)
-                  BoxShadow(color: color.withValues(alpha: 0.18), blurRadius: 18, spreadRadius: -4),
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    spreadRadius: -4,
+                  ),
               ],
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(widget.icon, size: 20, color: Color.lerp(color, Colors.white, 0.2)),
+                Icon(
+                  widget.icon,
+                  size: 20,
+                  color: Color.lerp(color, Colors.white, 0.2),
+                ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -8142,65 +8159,23 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text('${widget.count}', style: Hk.number(13, color: color)),
+                  child: Text(
+                    '${widget.count}',
+                    style: Hk.number(13, color: color),
+                  ),
                 ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class JokerBar extends StatelessWidget {
-  const JokerBar({
-    super.key,
-    required this.coins,
-    required this.premium,
-    required this.onExtraControl,
-    required this.onExtraTime,
-  });
-
-  final int coins;
-  final bool premium;
-  final VoidCallback onExtraControl;
-  final VoidCallback onExtraTime;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: StatPill(
-              label: premium ? 'Premium Coin' : 'Coin',
-              value: '$coins',
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton.tonalIcon(
-              onPressed: coins >= 35 ? onExtraControl : null,
-              icon: const Icon(Icons.track_changes),
-              label: const Text('Rota'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton.tonalIcon(
-              onPressed: coins >= 45 ? onExtraTime : null,
-              icon: const Icon(Icons.hardware),
-              label: const Text('Kırıcı'),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -8221,7 +8196,7 @@ class LevelSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 92,
+      height: 84,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         scrollDirection: Axis.horizontal,
@@ -8232,50 +8207,79 @@ class LevelSelector extends StatelessWidget {
           final selected = selectedIndex == index;
           final locked = index > unlockedIndex;
           final showdown = (index + 1) % 10 == 0;
+          final accent = showdown ? Hk.orange : Hk.cyan;
           return SizedBox(
-            width: 156,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: locked ? null : () => onSelected(index),
-              child: Ink(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color:
-                      selected
-                          ? const Color(0xff143f3a)
-                          : const Color(0xff0e1426),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: selected ? const Color(0xff3be3ff) : Colors.white12,
+            width: 140,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: locked ? null : () => onSelected(index),
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        Text('Bölüm ${index + 1}'),
-                        const Spacer(),
-                        if (showdown) ...[
-                          const Icon(
-                            Icons.local_fire_department,
-                            size: 15,
-                            color: Color(0xffff7a1a),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Icon(locked ? Icons.lock : Icons.lock_open, size: 16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.alphaBlend(
+                          accent.withValues(alpha: selected ? 0.26 : 0.06),
+                          const Color(0xff131c33),
+                        ),
+                        const Color(0xff0a1020),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      level.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
+                    border: Border.all(
+                      color:
+                          selected
+                              ? accent
+                              : Colors.white.withValues(alpha: 0.08),
                     ),
-                  ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'BÖLÜM ${index + 1}',
+                            style: Hk.caps(
+                              10,
+                              color: selected ? accent : Hk.textMuted,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (showdown)
+                            const Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 14,
+                              color: Hk.orange,
+                            ),
+                          if (locked)
+                            const Icon(
+                              Icons.lock_rounded,
+                              size: 14,
+                              color: Hk.textMuted,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        level.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Hk.title(
+                          15,
+                          color: locked ? Hk.textMuted : Hk.text,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -8294,45 +8298,41 @@ class LeaderboardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1426),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
+    return HkPanel(
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff1c2640),
-            foregroundColor: Colors.white,
-            child: Text('$rank'),
+          SizedBox(
+            width: 34,
+            child: Text(
+              '$rank',
+              textAlign: TextAlign.center,
+              style: Hk.headline(22, italic: true, color: Hk.textSoft),
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$rank. ${entry.name}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.title(17),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  '${entry.moves} oyun - son: B${entry.levelIndex + 1} ${entry.level}',
-                  style: const TextStyle(color: Colors.white70),
+                  '${entry.moves} oyun  ·  son B${entry.levelIndex + 1}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.body(12, color: Hk.textMuted),
                 ),
               ],
             ),
           ),
-          Text(
-            '${entry.score}',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+          Text(hkNumber(entry.score), style: Hk.number(20)),
         ],
       ),
     );
@@ -8347,60 +8347,25 @@ class TopThreePodium extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff0d1424), Color(0xff24170b), Color(0xff0d1424)],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child:
+              entries.length > 1
+                  ? PodiumCard(entry: entries[1], rank: 2)
+                  : const SizedBox(),
         ),
-        border: Border.all(
-          color: const Color(0xffffc94d).withValues(alpha: 0.45),
+        Expanded(
+          child: PodiumCard(entry: entries.first, rank: 1, featured: true),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffffc94d).withValues(alpha: 0.18),
-            blurRadius: 28,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.emoji_events, color: Color(0xffffc94d)),
-              const SizedBox(width: 8),
-              Text(
-                'İlk 3',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const Spacer(),
-              const Text('Genel skor', style: TextStyle(color: Colors.white60)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (entries.length > 1)
-                Expanded(child: PodiumCard(entry: entries[1], rank: 2)),
-              Expanded(
-                child: PodiumCard(
-                  entry: entries.first,
-                  rank: 1,
-                  featured: true,
-                ),
-              ),
-              if (entries.length > 2)
-                Expanded(child: PodiumCard(entry: entries[2], rank: 3)),
-            ],
-          ),
-        ],
-      ),
+        Expanded(
+          child:
+              entries.length > 2
+                  ? PodiumCard(entry: entries[2], rank: 3)
+                  : const SizedBox(),
+        ),
+      ],
     );
   }
 }
@@ -8420,67 +8385,76 @@ class PodiumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (rank) {
-      1 => const Color(0xffffc94d),
+      1 => Hk.gold,
       2 => const Color(0xffd7dee8),
       _ => const Color(0xffd1905a),
     };
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutBack,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
-      padding: EdgeInsets.fromLTRB(8, featured ? 16 : 10, 8, 10),
-      height: featured ? 174 : 138,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: featured ? 0.25 : 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.85), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: featured ? 0.24 : 0.12),
-            blurRadius: featured ? 22 : 14,
-          ),
-        ],
-      ),
+    final initial =
+        entry.name.isEmpty ? '?' : entry.name.characters.first.toUpperCase();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircleAvatar(
-            radius: featured ? 24 : 20,
-            backgroundColor: color,
-            foregroundColor: Colors.black,
-            child: Icon(
-              rank == 1 ? Icons.workspace_premium : Icons.emoji_events,
-              size: featured ? 26 : 20,
+          Container(
+            width: featured ? 66 : 54,
+            height: featured ? 66 : 54,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Hk.panelHi,
+              border: Border.all(color: color, width: featured ? 3 : 2),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.35),
+                  blurRadius: featured ? 22 : 12,
+                ),
+              ],
+            ),
+            child: Text(
+              initial,
+              style: Hk.headline(featured ? 28 : 22, color: color),
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            '#$rank',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
           Text(
             entry.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w900),
+            style: Hk.title(featured ? 16 : 14.5),
           ),
-          const SizedBox(height: 4),
           Text(
-            '${entry.score}',
+            hkNumber(entry.score),
             maxLines: 1,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w900,
-              fontSize: featured ? 24 : 19,
+            style: Hk.number(featured ? 18 : 15, color: color),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: featured ? 74 : (rank == 2 ? 54 : 40),
+            alignment: Alignment.topCenter,
+            padding: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: 0.32),
+                  color.withValues(alpha: 0.06),
+                ],
+              ),
+              border: Border(top: BorderSide(color: color, width: 2)),
             ),
-          ),
-          Text(
-            '${entry.moves} oyun',
-            maxLines: 1,
-            style: const TextStyle(color: Colors.white60, fontSize: 11),
+            child: Text(
+              '$rank',
+              style: Hk.headline(
+                featured ? 30 : 24,
+                italic: true,
+                color: color,
+              ),
+            ),
           ),
         ],
       ),
@@ -8502,121 +8476,48 @@ class GameHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff182433), Color(0xff0b1120), Color(0xff2a1f13)],
-        ),
-        border: Border.all(color: Colors.white12),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xff3be3ff).withValues(alpha: 0.08),
-            blurRadius: 24,
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xffffd28a),
-                  Color(0xffff7a1a),
-                  Color(0xff8a3710),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xffff7a1a).withValues(alpha: 0.3),
-                  blurRadius: 16,
+          // Actions (the back button) lead, as on every other game screen.
+          for (final action in actions)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.white.withValues(alpha: 0.06),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
                 ),
-              ],
+                child: IconTheme.merge(
+                  data: const IconThemeData(color: Hk.text, size: 22),
+                  child: action,
+                ),
+              ),
             ),
-            child: const Icon(Icons.sports_basketball, color: Colors.black87),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.headlineSmall),
+                Text('HOOP KEYS', style: Hk.caps(10.5, color: Hk.orange)),
                 const SizedBox(height: 2),
                 Text(
-                  subtitle,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.headline(30, italic: true, spacing: 0.6),
                 ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: Hk.body(13)),
+                ],
               ],
             ),
           ),
-          ...actions,
-        ],
-      ),
-    );
-  }
-}
-
-class ScoreStrip extends StatelessWidget {
-  const ScoreStrip({super.key, required this.run});
-
-  final GameRun run;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: StatPill(label: 'Skor', value: '${run.score}')),
-          const SizedBox(width: 8),
-          Expanded(child: StatPill(label: 'Hamle', value: '${run.moves}')),
-          const SizedBox(width: 8),
-          Expanded(
-            child: StatPill(label: 'Süre', value: '${run.timeLeftSeconds}s'),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: StatPill(
-              label: 'Kontrol',
-              value: '${run.remainingNudges}/${run.maxNudges}',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class StatPill extends StatelessWidget {
-  const StatPill({super.key, required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xff0e1426),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
         ],
       ),
     );
@@ -8666,21 +8567,19 @@ class EmptyPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: Colors.white54),
-            const SizedBox(height: 10),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 6),
+            HkIconTile(icon: icon, color: Hk.textSoft, size: 56),
+            const SizedBox(height: 14),
             Text(
-              body,
+              title.toUpperCase(),
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+              style: Hk.headline(24, italic: true),
             ),
+            const SizedBox(height: 6),
+            Text(body, textAlign: TextAlign.center, style: Hk.body(14)),
           ],
         ),
       ),
