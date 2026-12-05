@@ -693,10 +693,10 @@ class GamePainter extends CustomPainter {
     canvas.drawRRect(
       rr,
       Paint()
-        ..shader = LinearGradient(
+        ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0xff3a1220), const Color(0xff1c0810)],
+          colors: [Color(0xff3a1220), Color(0xff1c0810)],
         ).createShader(rect),
     );
     // moving energy bars
@@ -802,10 +802,10 @@ class GamePainter extends CustomPainter {
     canvas.drawRRect(
       pill,
       Paint()
-        ..shader = LinearGradient(
+        ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0xff4a3208), const Color(0xff221603)],
+          colors: [Color(0xff4a3208), Color(0xff221603)],
         ).createShader(rect),
     );
     _glowEdge(canvas, pill, Hk.gold, width: 2.2);

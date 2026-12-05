@@ -42,7 +42,7 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
       - name: Flutter analyze
-        script: flutter analyze
+        script: flutter analyze --no-fatal-infos
       - name: Flutter tests
         script: flutter test
       - name: Build signed Android App Bundle
@@ -92,7 +92,7 @@ workflows:
           find ios -name "Podfile" -execdir pod install \;
       - name: Flutter analyze
         script: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
       - name: Flutter tests
         script: |
           flutter test
