@@ -41,6 +41,9 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Only standard HTTPS/TLS (Firebase, AdMob, StoreKit): exempt from export compliance. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- AdMob app id: "Hoop Keys" (iOS). -->
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-5053181094115035~1636900625</string>
