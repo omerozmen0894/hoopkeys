@@ -10,8 +10,8 @@ part of '../main.dart';
 class HkAdIds {
   static const androidRewarded = 'ca-app-pub-5053181094115035/2020044000';
   static const androidInterstitial = 'ca-app-pub-5053181094115035/9258250670';
-  static const iosRewarded = '';
-  static const iosInterstitial = '';
+  static const iosRewarded = 'ca-app-pub-5053181094115035/5844398086';
+  static const iosInterstitial = 'ca-app-pub-5053181094115035/2501270635';
 
   // Google's public test units (safe to load any number of times).
   static const _testAndroidRewarded = 'ca-app-pub-3940256099942544/5224354917';
