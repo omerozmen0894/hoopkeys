@@ -1,6 +1,6 @@
 # Hoop Keys Gizlilik Politikasi
 
-Son guncelleme: 26 Haziran 2026
+Son guncelleme: 5 Aralik 2026
 
 Hoop Keys, kullanici girisi, ilerleme kaydi, oyun ici ekonomi ve siralama ozellikleri icin Firebase hizmetlerini kullanir.
 
@@ -27,11 +27,19 @@ Veriler su amaclarla kullanilir:
 
 ## Ucuncu Taraf Hizmetler
 
-Uygulama Firebase Authentication ve Cloud Firestore kullanir. Bu hizmetler Google tarafindan saglanir.
+Uygulama Firebase Authentication ve Cloud Firestore (hesap ve ilerleme), Google AdMob (reklamlar) ve Apple App Store / Google Play faturalandirma (satin almalar) hizmetlerini kullanir. Kisisel veriler satilmaz.
 
-## Reklam ve Takip
+## Reklamlar (Google AdMob)
 
-Bu surumde reklam SDK'si veya kullaniciyi farkli uygulama/sitelerde takip eden bir izleme sistemi bulunmaz.
+Hoop Keys, ucretsiz kalabilmek icin Google AdMob ile reklam gosterir: oyuncunun kendi istegiyle izledigi odullu reklamlar (+1 can, 2 kat coin, joker, ucretsiz coin) ve bolum aralarinda sinirli sayida gecis reklami. Reklamlarin gosterilmesi, olculmesi ve izin verildiyse kisisellestirilmesi icin Google; reklam kimligi (Android Reklam Kimligi / iOS IDFA), cihaz ve uygulama bilgileri, IP adresinden cikarilan yaklasik konum ve reklam etkilesimleri gibi verileri isleyebilir.
+
+Avrupa Ekonomik Alani, Birlesik Krallik ve Isvicre'deki kullanicilardan Google'in izin formuyla onay alinir; tercih Profil > Gizlilik secenekleri ile degistirilebilir. iOS'ta Apple'in takip izni penceresi gosterilir; izin verilmezse kisisellestirilmemis reklam gosterilir. Ayrinti: https://policies.google.com/technologies/partner-sites
+
+Reklamlar aile dostu icerikle sinirlandirilir. Uygulama 13 yasindan kucuk cocuklara yonelik degildir.
+
+## Uygulama Ici Satin Almalar
+
+Hoop Keys Premium, Reklamsiz, Baslangic Paketi ve coin paketleri sunulur. Odemeler tamamen Apple App Store veya Google Play tarafindan islenir; kart ve odeme bilgileri uygulamaya gelmez. Satin alinan urunler cihazda ve (giris yapildiysa) oyun hesabinda tutulur; "Satin alimlari geri yukle" ile geri yuklenebilir.
 
 ## Veri Silme
 

@@ -66,6 +66,7 @@ class LevelResultOverlay extends StatefulWidget {
     required this.onNext,
     required this.onRetry,
     required this.onMenu,
+    this.onDoubleReward,
   });
 
   final GameRun run;
@@ -75,6 +76,9 @@ class LevelResultOverlay extends StatefulWidget {
   final VoidCallback onRetry;
   final VoidCallback onMenu;
 
+  /// Watch a rewarded ad for the level's coins once more; true if granted.
+  final Future<bool> Function()? onDoubleReward;
+
   @override
   State<LevelResultOverlay> createState() => _LevelResultOverlayState();
 }
@@ -83,6 +87,20 @@ class _LevelResultOverlayState extends State<LevelResultOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   int _starsPlayed = 0;
+  bool _watching = false;
+  bool _doubled = false;
+
+  Future<void> _double() async {
+    final onDouble = widget.onDoubleReward;
+    if (onDouble == null || _watching || _doubled) return;
+    setState(() => _watching = true);
+    final granted = await onDouble();
+    if (!mounted) return;
+    setState(() {
+      _watching = false;
+      _doubled = granted;
+    });
+  }
 
   static const _starStart = 0.30;
   static const _starGap = 0.12;
@@ -195,7 +213,7 @@ class _LevelResultOverlayState extends State<LevelResultOverlay>
                         children: [
                           _RewardPill(
                             icon: Icons.toll_rounded,
-                            label: '+$coins',
+                            label: _doubled ? '+${coins * 2}' : '+$coins',
                             color: Hk.gold,
                           ),
                           _RewardPill(
@@ -225,6 +243,28 @@ class _LevelResultOverlayState extends State<LevelResultOverlay>
                         opacity: actions,
                         child: Column(
                           children: [
+                            if (widget.onDoubleReward != null && !_doubled)
+                              ListenableBuilder(
+                                listenable: HkAds.instance,
+                                builder: (context, _) {
+                                  if (!HkAds.instance.rewardedReady &&
+                                      !_watching) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: HkGhostButton(
+                                      label:
+                                          _watching
+                                              ? 'REKLAM AÇILIYOR…'
+                                              : 'REKLAM İZLE · 2× COIN (+$coins)',
+                                      icon: Icons.ondemand_video_rounded,
+                                      color: Hk.gold,
+                                      onPressed: _watching ? null : _double,
+                                    ),
+                                  );
+                                },
+                              ),
                             HkPrimaryButton(
                               label:
                                   widget.isLastLevel
@@ -483,7 +523,11 @@ class RunFailedOverlay extends StatefulWidget {
     required this.onRefill,
     required this.onLevels,
     required this.onMenu,
+    this.onWatchAd,
   });
+
+  /// Rewarded ad for one life (offered when no lives are left).
+  final Future<bool> Function()? onWatchAd;
 
   final GameRun run;
   final int lives;
@@ -505,6 +549,15 @@ class _RunFailedOverlayState extends State<RunFailedOverlay>
     vsync: this,
     duration: const Duration(milliseconds: 520),
   )..forward();
+  bool _watching = false;
+
+  Future<void> _watchAd() async {
+    final onWatch = widget.onWatchAd;
+    if (onWatch == null || _watching) return;
+    setState(() => _watching = true);
+    await onWatch();
+    if (mounted) setState(() => _watching = false);
+  }
 
   @override
   void dispose() {
@@ -608,14 +661,46 @@ class _RunFailedOverlayState extends State<RunFailedOverlay>
                         onPressed: widget.onRetry,
                       )
                     else
-                      HkPrimaryButton(
-                        label:
-                            canRefill
-                                ? 'CANLARI DOLDUR · ${widget.refillPrice}'
-                                : 'COIN YETERSİZ',
-                        icon: Icons.favorite_rounded,
-                        height: 58,
-                        onPressed: canRefill ? widget.onRefill : null,
+                      ListenableBuilder(
+                        listenable: HkAds.instance,
+                        builder: (context, _) {
+                          final adReady =
+                              widget.onWatchAd != null &&
+                              (HkAds.instance.rewardedReady || _watching);
+                          final refill = HkPrimaryButton(
+                            label:
+                                canRefill
+                                    ? 'CANLARI DOLDUR · ${widget.refillPrice}'
+                                    : 'COIN YETERSİZ',
+                            icon: Icons.favorite_rounded,
+                            height: 58,
+                            onPressed: canRefill ? widget.onRefill : null,
+                          );
+                          if (!adReady) return refill;
+                          return Column(
+                            children: [
+                              HkPrimaryButton(
+                                label:
+                                    _watching
+                                        ? 'REKLAM AÇILIYOR…'
+                                        : 'REKLAM İZLE · +1 CAN',
+                                icon: Icons.ondemand_video_rounded,
+                                height: 58,
+                                onPressed: _watching ? null : _watchAd,
+                              ),
+                              const SizedBox(height: 10),
+                              HkGhostButton(
+                                label:
+                                    canRefill
+                                        ? 'CANLARI DOLDUR · ${widget.refillPrice} COIN'
+                                        : 'COIN YETERSİZ',
+                                icon: Icons.favorite_rounded,
+                                color: Hk.red,
+                                onPressed: canRefill ? widget.onRefill : null,
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     const SizedBox(height: 10),
                     Row(

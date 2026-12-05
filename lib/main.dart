@@ -1,23 +1,29 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 // Flutter 3.47+ flags this import in favour of the separate material_ui
 // package; it still works, and switching packages is a separate migration.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
 
 part 'game/arena_painter.dart';
 part 'game/game_sound.dart';
+part 'monetization/hk_monetization.dart';
 part 'ui/hk_overlays.dart';
 part 'ui/hk_style.dart';
 
@@ -29,6 +35,11 @@ void main() {
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]),
   );
   unawaited(GameSound.instance.init());
+  // Purchases are listened to from launch so a payment that finished while
+  // the app was closed is still delivered.
+  unawaited(
+    HkEntitlements.instance.load().then((_) => HkStore.instance.start()),
+  );
   runApp(const TapDropArenaApp());
 }
 
@@ -55,6 +66,10 @@ class _TapDropArenaAppState extends State<TapDropArenaApp> {
     if (widget.initialFirebaseReady == null) {
       unawaited(_bootFirebase());
     }
+    // Consent form, tracking prompt and ads once the first frame is up.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(HkAds.instance.start()),
+    );
   }
 
   Future<void> _bootFirebase() async {
@@ -445,12 +460,119 @@ class _GameShellState extends State<GameShell> {
       const Duration(seconds: 15),
       (_) => _refillLivesIfDue(),
     );
+    HkStore.instance.attach(_onStoreGrant);
   }
 
   @override
   void dispose() {
     _lifeTimer?.cancel();
+    HkStore.instance.detach(_onStoreGrant);
     super.dispose();
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Delivers a store purchase into this player's game.
+  void _onStoreGrant(String productId, bool firstTime) {
+    if (!mounted) return;
+    switch (productId) {
+      case HkProducts.premium:
+        setState(() => _ownedSkins = {..._ownedSkins, BallSkin.galaxy});
+        unawaited(_activatePremium());
+        _toast('Premium aktif: reklamsız oyun, 2 kat coin, Galaksi top.');
+      case HkProducts.removeAds:
+        _toast('Araya giren reklamlar kapatıldı. Teşekkürler!');
+      case HkProducts.starterPack:
+        if (!firstTime) {
+          _toast('Başlangıç paketi zaten hesabında.');
+          return;
+        }
+        setState(() {
+          _coins += HkProducts.starterCoins;
+          _routeJokers += HkProducts.starterJokers;
+          _breakerJokers += HkProducts.starterJokers;
+          _keyJokers += HkProducts.starterJokers;
+          _ownedSkins = {..._ownedSkins, BallSkin.neon};
+        });
+        unawaited(_saveEconomySnapshot());
+        _toast(
+          'Başlangıç paketi eklendi: ${hkNumber(HkProducts.starterCoins)} coin, jokerler ve Neon top.',
+        );
+      default:
+        final coins = HkProducts.coinsFor(productId);
+        if (coins <= 0) return;
+        // Bought coins are not doubled by Premium: that is for level rewards.
+        setState(() => _coins += coins);
+        unawaited(_saveEconomySnapshot());
+        _toast('${hkNumber(coins)} coin eklendi. Teşekkürler!');
+    }
+  }
+
+  /// Rewarded ad for a placement with a daily limit; true when watched.
+  Future<bool> _watchRewarded(String kind, int limit) async {
+    if (!await HkAdRewards.canUse(kind, limit)) {
+      _toast('Bugünlük reklam hakkın doldu, yarın yenilenir.');
+      return false;
+    }
+    if (!HkAds.instance.rewardedReady) {
+      _toast('Reklam şu an hazır değil, birazdan tekrar dene.');
+      return false;
+    }
+    final watched = await HkAds.instance.showRewarded();
+    if (watched) await HkAdRewards.markUsed(kind);
+    return watched;
+  }
+
+  Future<bool> _adForLife() async {
+    if (_lives >= GameEconomy.maxLives) return true;
+    if (!await _watchRewarded('life', HkAdRewards.lifeLimit)) return false;
+    if (!mounted) return false;
+    setState(() {
+      _lives = math.min(GameEconomy.maxLives, _lives + 1);
+      if (_lives >= GameEconomy.maxLives) {
+        _lastLifeRefillIso = DateTime.now().toIso8601String();
+      }
+    });
+    unawaited(_saveEconomySnapshot());
+    return true;
+  }
+
+  Future<bool> _adForCoins() async {
+    if (!await _watchRewarded('coins', HkAdRewards.coinsLimit)) return false;
+    if (!mounted) return false;
+    setState(() => _coins += HkAdRewards.coinsReward);
+    unawaited(_saveEconomySnapshot());
+    _toast('+${HkAdRewards.coinsReward} coin eklendi.');
+    return true;
+  }
+
+  Future<bool> _adForJoker(PowerUpKind kind) async {
+    if (!await _watchRewarded('joker', HkAdRewards.jokerLimit)) return false;
+    if (!mounted) return false;
+    setState(() {
+      switch (kind) {
+        case PowerUpKind.route:
+          _routeJokers += 1;
+        case PowerUpKind.breaker:
+          _breakerJokers += 1;
+        case PowerUpKind.key:
+          _keyJokers += 1;
+      }
+    });
+    unawaited(_saveEconomySnapshot());
+    return true;
+  }
+
+  /// The level's coin reward once more, for watching an ad on the result.
+  Future<bool> _adForDoubleReward(int coins) async {
+    if (!await _watchRewarded('double', 20)) return false;
+    await _addCoins(coins);
+    return true;
   }
 
   Duration get _lifeInterval =>
@@ -550,6 +672,11 @@ class _GameShellState extends State<GameShell> {
       _ownedCourtThemes = economy.ownedCourtThemes;
       _premium = economy.premium;
     });
+    if (HkEntitlements.instance.premium && !_premium) {
+      // Bought on this device's store account: applies to this player too.
+      setState(() => _ownedSkins = {..._ownedSkins, BallSkin.galaxy});
+      unawaited(_activatePremium());
+    }
     unawaited(_claimLoginRewardIfNeeded());
     unawaited(_claimSeasonRewardIfReady());
   }
@@ -1018,6 +1145,10 @@ class _GameShellState extends State<GameShell> {
                         onSpendJoker: _spendJoker,
                         onRefillLives: _buyLifeRefill,
                         onOutOfLives: outOfLives,
+                        onAdForLife: _adForLife,
+                        onAdForDoubleReward: _adForDoubleReward,
+                        onAdForJoker: _adForJoker,
+                        onOpenStore: () => setState(() => _tab = 4),
                         onBack: goMenu,
                       ),
                       LeaderboardScreen(backend: _backend, onBack: goMenu),
@@ -1048,7 +1179,7 @@ class _GameShellState extends State<GameShell> {
                         onEquipCourtTheme: _equipCourtTheme,
                         onBuyCourtTheme: _buyCourtTheme,
                         onBuyJokerPack: _buyJokerPack,
-                        onActivatePremium: _activatePremium,
+                        onAdForCoins: _adForCoins,
                         onBack: goMenu,
                       ),
                       HowToPlayScreen(onBack: goMenu),
@@ -2487,6 +2618,10 @@ class PlayScreen extends StatefulWidget {
     required this.onSpendJoker,
     required this.onRefillLives,
     required this.onOutOfLives,
+    required this.onAdForLife,
+    required this.onAdForDoubleReward,
+    required this.onAdForJoker,
+    required this.onOpenStore,
     required this.onBack,
   });
 
@@ -2512,6 +2647,10 @@ class PlayScreen extends StatefulWidget {
   final Future<bool> Function(PowerUpKind kind) onSpendJoker;
   final Future<bool> Function() onRefillLives;
   final VoidCallback onOutOfLives;
+  final Future<bool> Function() onAdForLife;
+  final Future<bool> Function(int coins) onAdForDoubleReward;
+  final Future<bool> Function(PowerUpKind kind) onAdForJoker;
+  final VoidCallback onOpenStore;
   final VoidCallback onBack;
 
   @override
@@ -2532,6 +2671,9 @@ class _PlayScreenState extends State<PlayScreen>
   bool _tutorialChecked = false;
   // Bumped on every (re)load so delayed callbacks of an old run do nothing.
   int _runToken = 0;
+  // A sheet or dialog is open over the court: the run waits.
+  bool _paused = false;
+  bool _advancing = false;
 
   @override
   void initState() {
@@ -2592,7 +2734,7 @@ class _PlayScreenState extends State<PlayScreen>
     final dt =
         (elapsed - _lastTick).inMicroseconds / Duration.microsecondsPerSecond;
     _lastTick = elapsed;
-    if (!mounted) return;
+    if (!mounted || _paused) return;
     final changed = _run.step(dt.clamp(0, 0.033).toDouble());
     _playEvents();
     if (_run.won && !_scoreSubmitted) {
@@ -2665,14 +2807,93 @@ class _PlayScreenState extends State<PlayScreen>
     setState(() => _loadLevel(_level.index));
   }
 
-  void _nextLevel() {
+  Future<void> _nextLevel() async {
+    if (_advancing) return;
     final next = _level.index + 1;
     if (next >= GameLevel.samples.length) {
       widget.onBack();
       return;
     }
+    _advancing = true;
+    try {
+      // Natural break between levels: the only place an interstitial may
+      // appear, and only under the caps in HkAds.
+      await HkAds.instance.maybeShowInterstitial(levelIndex: _level.index);
+    } finally {
+      _advancing = false;
+    }
+    if (!mounted) return;
     setState(() => _loadLevel(next));
     widget.onLevelSelected(next);
+  }
+
+  Future<void> _offerJoker(PowerUpKind kind) async {
+    if (_run.won || _run.failed) return;
+    final name = switch (kind) {
+      PowerUpKind.route => 'ROTA',
+      PowerUpKind.breaker => 'KIRICI',
+      PowerUpKind.key => 'ANAHTAR',
+    };
+    setState(() => _paused = true);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xff0a1020),
+      showDragHandle: true,
+      builder:
+          (context) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  final ready = HkAds.instance.rewardedReady;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '$name JOKERİN KALMADI',
+                        textAlign: TextAlign.center,
+                        style: Hk.headline(28, italic: true),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        ready
+                            ? 'Kısa bir reklam izle, 1 tane hemen gelsin. Ya da marketten 3\'lü paket al.'
+                            : 'Marketten 3\'lü paket alabilirsin.',
+                        textAlign: TextAlign.center,
+                        style: Hk.body(14),
+                      ),
+                      const SizedBox(height: 18),
+                      if (ready) ...[
+                        HkPrimaryButton(
+                          label: 'REKLAM İZLE · +1',
+                          icon: Icons.ondemand_video_rounded,
+                          height: 56,
+                          onPressed: () => Navigator.of(context).pop('ad'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      HkGhostButton(
+                        label: 'MARKETE GİT',
+                        icon: Icons.storefront_rounded,
+                        onPressed: () => Navigator.of(context).pop('store'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+    );
+    if (!mounted) return;
+    if (choice == 'ad') {
+      final got = await widget.onAdForJoker(kind);
+      if (got && mounted) await _useJoker(kind);
+    } else if (choice == 'store') {
+      widget.onOpenStore();
+    }
+    if (mounted) setState(() => _paused = false);
   }
 
   Future<void> _refillAndRetry() async {
@@ -2799,6 +3020,7 @@ class _PlayScreenState extends State<PlayScreen>
                           ),
                           child: MobileJokerDock(
                             enabled: !runOver,
+                            onEmpty: _offerJoker,
                             routeCount: widget.routeJokers,
                             breakerCount: widget.breakerJokers,
                             keyCount: widget.keyJokers,
@@ -2824,6 +3046,10 @@ class _PlayScreenState extends State<PlayScreen>
                 key: ValueKey('result$_runToken'),
                 run: _completedRun!,
                 premium: widget.premium,
+                onDoubleReward:
+                    () => widget.onAdForDoubleReward(
+                      levelCoinReward(_completedRun!),
+                    ),
                 isLastLevel: _level.index >= GameLevel.samples.length - 1,
                 onNext: _nextLevel,
                 onRetry: () => setState(() => _loadLevel(_level.index)),
@@ -2841,6 +3067,7 @@ class _PlayScreenState extends State<PlayScreen>
                 refillPrice: widget.refillPrice,
                 onRetry: _restart,
                 onRefill: _refillAndRetry,
+                onWatchAd: widget.onAdForLife,
                 onLevels: _showLevelSheet,
                 onMenu: widget.onBack,
               ),
@@ -2850,8 +3077,9 @@ class _PlayScreenState extends State<PlayScreen>
     );
   }
 
-  void _showLevelSheet() {
-    showModalBottomSheet<void>(
+  Future<void> _showLevelSheet() async {
+    setState(() => _paused = true);
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xff0a1020),
       showDragHandle: true,
@@ -2868,6 +3096,7 @@ class _PlayScreenState extends State<PlayScreen>
             },
           ),
     );
+    if (mounted) setState(() => _paused = false);
   }
 }
 
@@ -4035,7 +4264,7 @@ class StoreScreen extends StatelessWidget {
     required this.onEquipCourtTheme,
     required this.onBuyCourtTheme,
     required this.onBuyJokerPack,
-    required this.onActivatePremium,
+    required this.onAdForCoins,
     required this.onBack,
   });
 
@@ -4056,7 +4285,7 @@ class StoreScreen extends StatelessWidget {
   final ValueChanged<CourtTheme> onEquipCourtTheme;
   final ValueChanged<CourtTheme> onBuyCourtTheme;
   final ValueChanged<PowerUpKind> onBuyJokerPack;
-  final VoidCallback onActivatePremium;
+  final Future<bool> Function() onAdForCoins;
   final VoidCallback onBack;
 
   @override
@@ -4076,19 +4305,9 @@ class StoreScreen extends StatelessWidget {
             ),
           ],
         ),
-        const HkSectionHeader('DESTEK'),
-        StoreOffer(
-          icon: Icons.workspace_premium_rounded,
-          color: Hk.violet,
-          title: premium ? 'Premium Aktif' : 'Premium Mod',
-          body:
-              premium
-                  ? 'Bölüm ödülleri iki kat geliyor.'
-                  : 'Bölüm sonu coin ödüllerin iki katına çıkar.',
-          action: premium ? 'Aktif' : 'Aktif Et',
-          onTap: premium ? null : onActivatePremium,
-        ),
-        const SizedBox(height: 10),
+        HkShopSection(onFreeCoins: onAdForCoins),
+        const SizedBox(height: 8),
+        const HkSectionHeader('COIN İLE'),
         StoreOffer(
           icon: Icons.favorite_rounded,
           color: Hk.red,
@@ -5045,6 +5264,53 @@ class _AccountScreenState extends State<AccountScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  if (!HkAds.instance.privacyOptionsRequired) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: HkSettingsRow(
+                      icon: Icons.tune_rounded,
+                      title: 'GİZLİLİK SEÇENEKLERİ',
+                      subtitle: 'Reklam izinlerini gözden geçir',
+                      color: Hk.cyan,
+                      onTap: () => HkAds.instance.showPrivacyOptions(),
+                    ),
+                  );
+                },
+              ),
+              HkSettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                title: 'GİZLİLİK POLİTİKASI',
+                subtitle: 'Hangi veriler, neden kullanılıyor',
+                onTap:
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const HkPrivacyPolicyPage(),
+                      ),
+                    ),
+              ),
+              if (HkAds.platformSupported) ...[
+                const SizedBox(height: 10),
+                HkSettingsRow(
+                  icon: Icons.restore_rounded,
+                  title: 'SATIN ALIMLARI GERİ YÜKLE',
+                  subtitle: 'Premium ve reklamsızı bu cihaza geri getir',
+                  color: Hk.violet,
+                  onTap: () {
+                    unawaited(HkStore.instance.restore());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Satın alımların kontrol ediliyor…'),
+                      ),
+                    );
+                  },
+                ),
+              ],
               const SizedBox(height: 18),
               const HkSectionHeader('HESAP'),
               HkPanel(
@@ -8044,6 +8310,7 @@ class MobileJokerDock extends StatelessWidget {
   const MobileJokerDock({
     super.key,
     this.enabled = true,
+    this.onEmpty,
     required this.routeCount,
     required this.breakerCount,
     required this.keyCount,
@@ -8053,6 +8320,17 @@ class MobileJokerDock extends StatelessWidget {
   });
 
   final bool enabled;
+
+  /// Tapped joker with none left (offers an ad or the store).
+  final ValueChanged<PowerUpKind>? onEmpty;
+
+  VoidCallback? _action(int count, VoidCallback use, PowerUpKind kind) {
+    if (!enabled) return null;
+    if (count > 0) return use;
+    final empty = onEmpty;
+    return empty == null ? null : () => empty(kind);
+  }
+
   final int routeCount;
   final int breakerCount;
   final int keyCount;
@@ -8066,7 +8344,7 @@ class MobileJokerDock extends StatelessWidget {
       children: [
         Expanded(
           child: _PowerUpButton(
-            onPressed: enabled && routeCount > 0 ? onExtraControl : null,
+            onPressed: _action(routeCount, onExtraControl, PowerUpKind.route),
             icon: Icons.route_rounded,
             label: 'Rota',
             count: routeCount,
@@ -8076,7 +8354,7 @@ class MobileJokerDock extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: enabled && breakerCount > 0 ? onExtraTime : null,
+            onPressed: _action(breakerCount, onExtraTime, PowerUpKind.breaker),
             icon: Icons.flash_on_rounded,
             label: 'Kırıcı',
             count: breakerCount,
@@ -8086,7 +8364,7 @@ class MobileJokerDock extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: enabled && keyCount > 0 ? onExtraKey : null,
+            onPressed: _action(keyCount, onExtraKey, PowerUpKind.key),
             icon: Icons.key_rounded,
             label: 'Anahtar',
             count: keyCount,
@@ -8196,10 +8474,13 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                     color: color.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    '${widget.count}',
-                    style: Hk.number(13, color: color),
-                  ),
+                  child:
+                      widget.count > 0
+                          ? Text(
+                            '${widget.count}',
+                            style: Hk.number(13, color: color),
+                          )
+                          : Icon(Icons.add_rounded, size: 15, color: color),
                 ),
               ],
             ),
