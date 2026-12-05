@@ -8,8 +8,8 @@ part of '../main.dart';
 /// units). Debug builds always use Google's test units; a release build with
 /// an empty id simply shows no ads of that kind, it never shows test ads.
 class HkAdIds {
-  static const androidRewarded = '';
-  static const androidInterstitial = '';
+  static const androidRewarded = 'ca-app-pub-5053181094115035/2020044000';
+  static const androidInterstitial = 'ca-app-pub-5053181094115035/9258250670';
   static const iosRewarded = '';
   static const iosInterstitial = '';
 
