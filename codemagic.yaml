@@ -68,9 +68,17 @@ workflows:
         XCODE_WORKSPACE: ios/Runner.xcworkspace
         XCODE_SCHEME: Runner
       flutter: stable
-      xcode: latest
+      xcode: 26.0
       cocoapods: default
     scripts:
+      - name: Keep CocoaPods
+        script: |
+          # Newer Flutter moves iOS plugins to Swift Package Manager during the
+          # build, which leaves the CocoaPods sandbox out of sync ("The sandbox
+          # is not in sync with the Podfile.lock"). This project uses CocoaPods.
+          flutter config --no-enable-swift-package-manager
+          flutter --version
+          xcodebuild -version
       - name: Restore iOS Firebase config
         script: |
           if [ -n "$IOS_FIREBASE_PLIST_B64" ]; then
@@ -89,7 +97,35 @@ workflows:
           flutter pub get
       - name: Install CocoaPods
         script: |
-          find ios -name "Podfile" -execdir pod install \;
+          cd ios
+          pod deintegrate || true
+          rm -rf Pods Podfile.lock .symlinks
+          pod install --repo-update
+      - name: Patch gRPC for Xcode
+        script: |
+          # Firestore's gRPC does not compile with the current Xcode without
+          # this one-word fix (same step as Wrap Maze).
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          old = "Traits::template CallSeqFactory(f_, *cur_, std::move(arg))"
+          new = "Traits::template CallSeqFactory<>(f_, *cur_, std::move(arg))"
+          paths = [
+              p for p in Path("ios/Pods").glob("**/src/core/lib/promise/detail/basic_seq.h")
+              if "gRPC" in str(p)
+          ]
+          for path in paths:
+              text = path.read_text()
+              if old in text:
+                  path.chmod(path.stat().st_mode | 0o200)
+                  path.write_text(text.replace(old, new))
+                  print(f"Patched {path}")
+              elif new in text:
+                  print(f"Already patched {path}")
+          if not paths:
+              print("gRPC basic_seq.h not found; nothing to patch.")
+          PY
       - name: Flutter analyze
         script: |
           flutter analyze --no-fatal-infos
