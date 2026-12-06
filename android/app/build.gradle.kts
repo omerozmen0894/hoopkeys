@@ -52,8 +52,20 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // Keeps what libraries create by reflection (see proguard-rules.pro).
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
+}
+
+dependencies {
+    // Google Mobile Ads asks for WorkManager 2.7.0, whose shrinker rules are
+    // too weak for R8 full mode: the app would crash on launch (this is what
+    // happened to Wrap Maze 1.4.0). 2.10 ships proper rules.
+    implementation("androidx.work:work-runtime:2.10.5")
 }
 
 kotlin {
