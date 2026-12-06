@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tap_drop_arena/main.dart';
 
@@ -171,5 +172,96 @@ void main() {
     final gateRun = GameRun(level: gateLevel);
     gateRun.openGateJoker();
     expect(gateRun.obstacles.single.open, isTrue);
+  });
+
+  test('every level can be won with a direct shot', () {
+    // Coarse grid over every aim the player can make, no nudges or jokers.
+    for (final level in GameLevel.samples) {
+      var wins = 0;
+      for (var ix = 0; ix < 21 && wins == 0; ix++) {
+        for (var iy = 0; iy < 16; iy++) {
+          final run = GameRun(level: level);
+          run.shoot(Offset(-0.42 + ix * 0.042, 0.07 + iy * 0.038));
+          for (var frame = 0; frame < 60 * 30; frame++) {
+            run.step(1 / 60);
+            if (run.won || run.failed) break;
+          }
+          if (run.won) {
+            wins++;
+            break;
+          }
+        }
+      }
+      expect(wins, greaterThan(0), reason: 'B${level.index + 1} cannot be won');
+    }
+  });
+
+  test('game time only runs while the run is simulated', () {
+    final run = GameRun(level: GameLevel.samples.first);
+    expect(run.elapsed, Duration.zero);
+    for (var i = 0; i < 30; i++) {
+      run.step(1 / 60);
+    }
+    // Not launched yet: the shot clock has not started.
+    expect(run.elapsed, Duration.zero);
+    expect(run.timeLeftSeconds, run.shotClockSeconds);
+    run.shoot(const Offset(0.1, 0.3));
+    for (var i = 0; i < 60; i++) {
+      run.step(1 / 60);
+      if (run.won || run.failed) break;
+    }
+    expect(run.elapsed.inMilliseconds, lessThanOrEqualTo(1001));
+  });
+
+  test('a ball that misses falls out with a reason', () {
+    const level = GameLevel(
+      index: 0,
+      name: 'Miss',
+      hint: 'test',
+      dropX: 0.15,
+      startVX: 0,
+      goal: Rect.fromLTWH(0.70, 0.88, 0.20, 0.06),
+      obstacles: [],
+    );
+    final run = GameRun(level: level);
+    run.shoot(const Offset(-0.42, 0.64));
+    for (var frame = 0; frame < 60 * 30 && !run.failed && !run.won; frame++) {
+      run.step(1 / 60);
+    }
+    expect(run.failed, isTrue);
+    expect(run.failReason, FailReason.dropped);
+    expect(run.takeEvents(), contains(GameSfx.fail));
+  });
+
+  test('a fast ball does not pass through a thin wall', () {
+    const level = GameLevel(
+      index: 0,
+      name: 'Wall',
+      hint: 'test',
+      dropX: 0.50,
+      startVX: 0,
+      goal: Rect.fromLTWH(0.40, 0.88, 0.20, 0.06),
+      obstacles: [
+        GameObstacle(
+          id: 'floor',
+          kind: ObstacleKind.wall,
+          normalized: Rect.fromLTWH(0.05, 0.50, 0.90, 0.02),
+        ),
+      ],
+    );
+    final run = GameRun(level: level);
+    run.shoot(const Offset(0, 0.64));
+    run.velocity = const Offset(0, 3.5);
+    for (var frame = 0; frame < 20; frame++) {
+      run.step(1 / 30);
+      expect(run.ball.dy, lessThan(0.50), reason: 'frame $frame');
+    }
+  });
+
+  test('numbers use Turkish thousands separators', () {
+    expect(hkNumber(0), '0');
+    expect(hkNumber(950), '950');
+    expect(hkNumber(12450), '12.450');
+    expect(hkNumber(1234567), '1.234.567');
   });
 }

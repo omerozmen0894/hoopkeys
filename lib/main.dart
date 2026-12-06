@@ -1,18 +1,45 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+// Flutter 3.47+ flags this import in favour of the separate material_ui
+// package; it still works, and switching packages is a separate migration.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
 
+part 'game/arena_painter.dart';
+part 'game/game_sound.dart';
+part 'monetization/hk_monetization.dart';
+part 'ui/hk_overlays.dart';
+part 'ui/hk_style.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // A vertical drop game: phones stay in portrait. (Large screens may still
+  // rotate; the play screen keeps the court portrait-shaped there.)
+  unawaited(
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]),
+  );
+  unawaited(GameSound.instance.init());
+  // Purchases are listened to from launch so a payment that finished while
+  // the app was closed is still delivered.
+  unawaited(
+    HkEntitlements.instance.load().then((_) => HkStore.instance.start()),
+  );
   runApp(const TapDropArenaApp());
 }
 
@@ -31,6 +58,7 @@ class TapDropArenaApp extends StatefulWidget {
 
 class _TapDropArenaAppState extends State<TapDropArenaApp> {
   late bool _firebaseReady;
+  final _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -39,6 +67,17 @@ class _TapDropArenaAppState extends State<TapDropArenaApp> {
     if (widget.initialFirebaseReady == null) {
       unawaited(_bootFirebase());
     }
+    // Consent form, tracking prompt and ads once the first frame is up.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(HkAds.instance.start(askKvkk: _askKvkk)),
+    );
+  }
+
+  /// The KVKK question about personalised ads (players in Türkiye).
+  Future<bool?> _askKvkk() async {
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return null;
+    return showHkKvkkConsentDialog(context);
   }
 
   Future<void> _bootFirebase() async {
@@ -50,16 +89,10 @@ class _TapDropArenaAppState extends State<TapDropArenaApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Hoop Keys',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xff15c7a7),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xff0d1117),
-        useMaterial3: true,
-      ),
+      theme: Hk.theme(),
       home: AuthGate(firebaseReady: _firebaseReady),
     );
   }
@@ -155,7 +188,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     if (!widget.firebaseReady) {
-      setState(() => _message = 'Firebase baglantisi hazir degil.');
+      setState(() => _message = 'Firebase bağlantısı hazır değil.');
       return;
     }
     setState(() {
@@ -224,7 +257,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _resetPassword() async {
     if (_email.text.trim().isEmpty) {
-      setState(() => _message = 'Sifre sifirlama icin email yaz.');
+      setState(() => _message = 'Şifre sıfırlama için email yaz.');
       return;
     }
     setState(() => _busy = true);
@@ -232,7 +265,7 @@ class _AuthScreenState extends State<AuthScreen> {
       await FirebaseAuth.instance.sendPasswordResetEmail(
         email: _email.text.trim(),
       );
-      setState(() => _message = 'Sifre sifirlama maili gonderildi.');
+      setState(() => _message = 'Şifre sıfırlama maili gönderildi.');
     } on FirebaseAuthException catch (error) {
       setState(() => _message = AuthCopy.message(error));
     } catch (error) {
@@ -247,7 +280,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          const GameLobbyBackdrop(),
+          const Positioned.fill(child: HkArenaBackdrop()),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -262,20 +295,16 @@ class _AuthScreenState extends State<AuthScreen> {
                       Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: const Color(
-                            0xff160f0a,
-                          ).withValues(alpha: 0.82),
-                          borderRadius: BorderRadius.circular(28),
+                          color: const Color(0xff0e1528).withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(26),
                           border: Border.all(
-                            color: const Color(
-                              0xffffd166,
-                            ).withValues(alpha: 0.24),
+                            color: Colors.white.withValues(alpha: 0.1),
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: const Color(
                                 0xffff7a1a,
-                              ).withValues(alpha: 0.18),
+                              ).withValues(alpha: 0.12),
                               blurRadius: 34,
                               offset: const Offset(0, 18),
                             ),
@@ -288,12 +317,12 @@ class _AuthScreenState extends State<AuthScreen> {
                               segments: const [
                                 ButtonSegment(
                                   value: false,
-                                  label: Text('Giris'),
+                                  label: Text('Giriş'),
                                   icon: Icon(Icons.login),
                                 ),
                                 ButtonSegment(
                                   value: true,
-                                  label: Text('Kayit'),
+                                  label: Text('Kayıt'),
                                   icon: Icon(Icons.person_add),
                                 ),
                               ],
@@ -335,7 +364,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               controller: _password,
                               obscureText: true,
                               decoration: const InputDecoration(
-                                labelText: 'Sifre',
+                                labelText: 'Şifre',
                                 prefixIcon: Icon(Icons.lock_outline),
                                 border: OutlineInputBorder(),
                               ),
@@ -356,17 +385,17 @@ class _AuthScreenState extends State<AuthScreen> {
                               icon: Icon(
                                 _register ? Icons.person_add : Icons.login,
                               ),
-                              label: Text(_register ? 'Kayit Ol' : 'Giris Yap'),
+                              label: Text(_register ? 'Kayıt Ol' : 'Giriş Yap'),
                             ),
                             const SizedBox(height: 8),
                             OutlinedButton.icon(
                               onPressed: _busy ? null : _guestLogin,
                               icon: const Icon(Icons.person_outline),
-                              label: const Text('Misafir Olarak Basla'),
+                              label: const Text('Misafir Olarak Başla'),
                             ),
                             TextButton(
                               onPressed: _busy ? null : _resetPassword,
-                              child: const Text('Sifremi unuttum'),
+                              child: const Text('Şifremi unuttum'),
                             ),
                           ],
                         ),
@@ -376,127 +405,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AuthHeroPanel extends StatelessWidget {
-  const AuthHeroPanel({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return legacyBuild(context);
-  }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff12312e), Color(0xff251707), Color(0xff0f1724)],
-        ),
-        border: Border.all(color: const Color(0x3319f5a8)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const RadialGradient(
-                    colors: [
-                      Color(0xfffff1a8),
-                      Color(0xffff8a2a),
-                      Color(0xff8a3710),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xffff8a2a).withValues(alpha: 0.34),
-                      blurRadius: 24,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.sports_basketball,
-                  color: Colors.black87,
-                  size: 34,
-                ),
-              ),
-              const Spacer(),
-              const Chip(
-                avatar: Icon(Icons.emoji_events, size: 16),
-                label: Text('100 Bolum'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Hoop Keys',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Kapilari ac, topu kontrol et, potaya temiz gir ve genel siralamada yuksel.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 14),
-          const Row(
-            children: [
-              Expanded(child: AuthStatPill(label: 'Mod', value: 'Solo/Arena')),
-              SizedBox(width: 8),
-              Expanded(child: AuthStatPill(label: 'Skor', value: 'Global')),
-              SizedBox(width: 8),
-              Expanded(child: AuthStatPill(label: 'Giris', value: 'Misafir')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AuthStatPill extends StatelessWidget {
-  const AuthStatPill({super.key, required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return legacyBuild(context);
-  }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            style: const TextStyle(fontWeight: FontWeight.w900),
           ),
         ],
       ),
@@ -545,6 +453,10 @@ class _GameShellState extends State<GameShell> {
   Set<CourtTheme> _ownedCourtThemes = {CourtTheme.classic};
   bool _premium = false;
   String _playerName = 'Oyuncu';
+  String _dailyKey = DailyQuest.todayKey();
+  Timer? _lifeTimer;
+
+  static const lifeRefillPrice = 150;
 
   @override
   void initState() {
@@ -552,14 +464,183 @@ class _GameShellState extends State<GameShell> {
     _playerName = widget.player.name;
     _loadProgress();
     _loadEconomy();
+    // Lives come back every few minutes while the app is open, too.
+    _lifeTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refillLivesIfDue(),
+    );
+    HkStore.instance.attach(_onStoreGrant);
+  }
+
+  @override
+  void dispose() {
+    _lifeTimer?.cancel();
+    HkStore.instance.detach(_onStoreGrant);
+    super.dispose();
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Delivers a store purchase into this player's game.
+  void _onStoreGrant(String productId, bool firstTime) {
+    if (!mounted) return;
+    switch (productId) {
+      case HkProducts.premium:
+        setState(() => _ownedSkins = {..._ownedSkins, BallSkin.galaxy});
+        unawaited(_activatePremium());
+        _toast('Premium aktif: reklamsız oyun, 2 kat coin, Galaksi top.');
+      case HkProducts.removeAds:
+        _toast('Araya giren reklamlar kapatıldı. Teşekkürler!');
+      case HkProducts.starterPack:
+        if (!firstTime) {
+          _toast('Başlangıç paketi zaten hesabında.');
+          return;
+        }
+        setState(() {
+          _coins += HkProducts.starterCoins;
+          _routeJokers += HkProducts.starterJokers;
+          _breakerJokers += HkProducts.starterJokers;
+          _keyJokers += HkProducts.starterJokers;
+          _ownedSkins = {..._ownedSkins, BallSkin.neon};
+        });
+        unawaited(_saveEconomySnapshot());
+        _toast(
+          'Başlangıç paketi eklendi: ${hkNumber(HkProducts.starterCoins)} coin, jokerler ve Neon top.',
+        );
+      default:
+        final coins = HkProducts.coinsFor(productId);
+        if (coins <= 0) return;
+        // Bought coins are not doubled by Premium: that is for level rewards.
+        setState(() => _coins += coins);
+        unawaited(_saveEconomySnapshot());
+        _toast('${hkNumber(coins)} coin eklendi. Teşekkürler!');
+    }
+  }
+
+  /// Rewarded ad for a placement with a daily limit; true when watched.
+  Future<bool> _watchRewarded(String kind, int limit) async {
+    if (!await HkAdRewards.canUse(kind, limit)) {
+      _toast('Bugünlük reklam hakkın doldu, yarın yenilenir.');
+      return false;
+    }
+    if (!HkAds.instance.rewardedReady) {
+      _toast('Reklam şu an hazır değil, birazdan tekrar dene.');
+      return false;
+    }
+    final watched = await HkAds.instance.showRewarded();
+    if (watched) await HkAdRewards.markUsed(kind);
+    return watched;
+  }
+
+  Future<bool> _adForLife() async {
+    if (_lives >= GameEconomy.maxLives) return true;
+    if (!await _watchRewarded('life', HkAdRewards.lifeLimit)) return false;
+    if (!mounted) return false;
+    setState(() {
+      _lives = math.min(GameEconomy.maxLives, _lives + 1);
+      if (_lives >= GameEconomy.maxLives) {
+        _lastLifeRefillIso = DateTime.now().toIso8601String();
+      }
+    });
+    unawaited(_saveEconomySnapshot());
+    return true;
+  }
+
+  Future<bool> _adForCoins() async {
+    if (!await _watchRewarded('coins', HkAdRewards.coinsLimit)) return false;
+    if (!mounted) return false;
+    setState(() => _coins += HkAdRewards.coinsReward);
+    unawaited(_saveEconomySnapshot());
+    _toast('+${HkAdRewards.coinsReward} coin eklendi.');
+    return true;
+  }
+
+  Future<bool> _adForJoker(PowerUpKind kind) async {
+    if (!await _watchRewarded('joker', HkAdRewards.jokerLimit)) return false;
+    if (!mounted) return false;
+    setState(() {
+      switch (kind) {
+        case PowerUpKind.route:
+          _routeJokers += 1;
+        case PowerUpKind.breaker:
+          _breakerJokers += 1;
+        case PowerUpKind.key:
+          _keyJokers += 1;
+      }
+    });
+    unawaited(_saveEconomySnapshot());
+    return true;
+  }
+
+  /// The level's coin reward once more, for watching an ad on the result.
+  Future<bool> _adForDoubleReward(int coins) async {
+    if (!await _watchRewarded('double', 20)) return false;
+    await _addCoins(coins);
+    return true;
+  }
+
+  Duration get _lifeInterval =>
+      const Duration(minutes: GameEconomy.lifeRefillMinutes);
+
+  DateTime get _lastLifeRefill =>
+      DateTime.tryParse(_lastLifeRefillIso) ?? DateTime.now();
+
+  /// Time until the next life, or null when lives are full.
+  Duration? get _nextLifeIn {
+    if (_lives >= GameEconomy.maxLives) return null;
+    final left = _lastLifeRefill.add(_lifeInterval).difference(DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  void _refillLivesIfDue() {
+    if (!mounted || _lives >= GameEconomy.maxLives) return;
+    final last = _lastLifeRefill;
+    final gained =
+        DateTime.now().difference(last).inMinutes ~/
+        GameEconomy.lifeRefillMinutes;
+    if (gained <= 0) {
+      // Only the countdown moved; refresh it on the screen.
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _lives = math.min(GameEconomy.maxLives, _lives + gained);
+      _lastLifeRefillIso =
+          _lives >= GameEconomy.maxLives
+              ? DateTime.now().toIso8601String()
+              : last.add(_lifeInterval * gained).toIso8601String();
+    });
+    unawaited(_saveEconomySnapshot());
+  }
+
+  Future<bool> _buyLifeRefill() async {
+    if (_coins < lifeRefillPrice || _lives >= GameEconomy.maxLives) {
+      return _lives > 0;
+    }
+    setState(() {
+      _coins -= lifeRefillPrice;
+      _lives = GameEconomy.maxLives;
+      _lastLifeRefillIso = DateTime.now().toIso8601String();
+    });
+    await _saveEconomySnapshot();
+    return true;
   }
 
   Future<void> _loadProgress() async {
+    final savedName = await _backend.loadProfileName(widget.player.uid);
     final progress = (await _backend.loadProgress(
       widget.player.uid,
     )).clamp(0, GameLevel.samples.length - 1);
     if (!mounted) return;
     setState(() {
+      if (savedName != null && savedName.trim().isNotEmpty) {
+        _playerName = savedName;
+      }
       _unlockedLevelIndex = progress;
       _selectedLevelIndex = progress;
     });
@@ -585,6 +666,7 @@ class _GameShellState extends State<GameShell> {
       _lastLoginRewardKey = economy.lastLoginRewardKey;
       _lives = economy.lives;
       _lastLifeRefillIso = economy.lastLifeRefillIso;
+      _dailyKey = economy.dailyKey;
       _achievementMask = economy.achievementMask;
       _seasonRewardKey = economy.seasonRewardKey;
       _chestClaimMask = economy.chestClaimMask;
@@ -599,6 +681,11 @@ class _GameShellState extends State<GameShell> {
       _ownedCourtThemes = economy.ownedCourtThemes;
       _premium = economy.premium;
     });
+    if (HkEntitlements.instance.premium && !_premium) {
+      // Bought on this device's store account: applies to this player too.
+      setState(() => _ownedSkins = {..._ownedSkins, BallSkin.galaxy});
+      unawaited(_activatePremium());
+    }
     unawaited(_claimLoginRewardIfNeeded());
     unawaited(_claimSeasonRewardIfReady());
   }
@@ -711,12 +798,14 @@ class _GameShellState extends State<GameShell> {
   }
 
   Future<void> _recordLevelFinish(GameLevel level, GameRun run) async {
+    if (!mounted) return;
+    // Daily counters live in memory; a new day starts them from zero.
     final today = DailyQuest.todayKey();
-    final economy = await _backend.loadEconomy(widget.player.uid);
-    var wins = economy.dailyKey == today ? economy.dailyWins : 0;
-    var bonusCoins = economy.dailyKey == today ? economy.dailyBonusCoins : 0;
-    var stars = economy.dailyKey == today ? economy.dailyStars : 0;
-    var claimMask = economy.dailyKey == today ? economy.dailyClaimMask : 0;
+    final sameDay = _dailyKey == today;
+    var wins = sameDay ? _dailyWins : 0;
+    var bonusCoins = sameDay ? _dailyBonusCoins : 0;
+    var stars = sameDay ? _dailyStars : 0;
+    var claimMask = sameDay ? _dailyClaimMask : 0;
     wins += 1;
     bonusCoins += run.collectedCoins;
     stars += run.starRating;
@@ -733,6 +822,7 @@ class _GameShellState extends State<GameShell> {
     final seasonGain =
         35 + run.starRating * 24 + run.collectedCoins * 6 + level.index ~/ 4;
     setState(() {
+      _dailyKey = today;
       _dailyWins = wins;
       _dailyBonusCoins = bonusCoins;
       _dailyStars = stars;
@@ -824,7 +914,7 @@ class _GameShellState extends State<GameShell> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('Sezon odulu: ${reward.summary}')));
+    ).showSnackBar(SnackBar(content: Text('Sezon ödülü: ${reward.summary}')));
   }
 
   Future<void> _claimLoginRewardIfNeeded() async {
@@ -843,7 +933,7 @@ class _GameShellState extends State<GameShell> {
     await _saveEconomySnapshot();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Gunluk odul alindi: ${reward.summary}')),
+      SnackBar(content: Text('Günlük ödül alındı: ${reward.summary}')),
     );
   }
 
@@ -884,7 +974,7 @@ class _GameShellState extends State<GameShell> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('Sandik acildi: ${reward.summary}')));
+    ).showSnackBar(SnackBar(content: Text('Sandık açıldı: ${reward.summary}')));
   }
 
   Future<void> _claimInviteReward() async {
@@ -898,7 +988,7 @@ class _GameShellState extends State<GameShell> {
     await _saveEconomySnapshot();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Davet odulu alindi: 150 coin + joker')),
+      const SnackBar(content: Text('Davet ödülü alındı: 150 coin + joker')),
     );
   }
 
@@ -915,8 +1005,12 @@ class _GameShellState extends State<GameShell> {
 
   Future<void> _loseLife(GameLevel level, GameRun run) async {
     if (_lives <= 0) return;
-    setState(() => _lives -= 1);
-    HapticFeedback.mediumImpact();
+    setState(() {
+      if (_lives >= GameEconomy.maxLives) {
+        _lastLifeRefillIso = DateTime.now().toIso8601String();
+      }
+      _lives -= 1;
+    });
     unawaited(_backend.submitLevelTelemetry(level: level, run: run));
     await _saveEconomySnapshot();
   }
@@ -970,14 +1064,24 @@ class _GameShellState extends State<GameShell> {
   @override
   Widget build(BuildContext context) {
     void goMenu() => setState(() => _tab = 0);
+    void outOfLives() {
+      final wait = _nextLifeIn;
+      final minutes = wait == null ? 0 : math.max(1, wait.inMinutes);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            wait == null
+                ? 'Canın kalmadı.'
+                : 'Canın kalmadı. Yeni can $minutes dk içinde; marketten de doldurabilirsin.',
+          ),
+        ),
+      );
+      setState(() => _tab = 4);
+    }
+
     void continueGame() {
       if (_lives <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Can bitti. Gunluk odul veya marketten destek al.'),
-          ),
-        );
-        setState(() => _tab = 4);
+        outOfLives();
         return;
       }
       setState(() {
@@ -992,104 +1096,133 @@ class _GameShellState extends State<GameShell> {
         if (!didPop && _tab != 0) goMenu();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: _tab,
-            children: [
-              MainMenuScreen(
-                playerName: _playerName,
-                coins: _coins,
-                premium: _premium,
-                seasonXp: _seasonXp,
-                bestStreak: _bestStreak,
-                activeSkin: _activeSkin,
-                dailyWins: _dailyWins,
-                dailyBonusCoins: _dailyBonusCoins,
-                dailyStars: _dailyStars,
-                dailyClaimMask: _dailyClaimMask,
-                unlockedLevelIndex: _unlockedLevelIndex,
-                totalStars: _totalStars,
-                totalWins: _totalWins,
-                lastLoginRewardKey: _lastLoginRewardKey,
-                lives: _lives,
-                achievementMask: _achievementMask,
-                seasonRewardKey: _seasonRewardKey,
-                chestClaimMask: _chestClaimMask,
-                skinShards: _skinShards,
-                inviteCode: _inviteCode,
-                onOpen: (value) => setState(() => _tab = value),
-                onContinue: continueGame,
-                onClaimChest: _claimChest,
-                onClaimInviteReward: _claimInviteReward,
-              ),
-              PlayScreen(
-                backend: _backend,
-                playerName: _playerName,
-                coins: _coins,
-                routeJokers: _routeJokers,
-                breakerJokers: _breakerJokers,
-                keyJokers: _keyJokers,
-                premium: _premium,
-                activeSkin: _activeSkin,
-                activeCourtTheme: _activeCourtTheme,
-                selectedLevelIndex: _selectedLevelIndex,
-                unlockedLevelIndex: _unlockedLevelIndex,
-                onLevelSelected:
-                    (value) => setState(() => _selectedLevelIndex = value),
-                onLevelCompleted: _unlockNext,
-                onRunCompleted: _recordLevelFinish,
-                onRunFailed: _loseLife,
-                onCoinsEarned: _addCoins,
-                onSpendJoker: _spendJoker,
-                onBack: goMenu,
-              ),
-              LeaderboardScreen(backend: _backend, onBack: goMenu),
-              ArenaScreen(
-                backend: _backend,
-                playerName: _playerName,
-                selectedLevelIndex: _selectedLevelIndex,
-                onLevelSelected:
-                    (value) => setState(() => _selectedLevelIndex = value),
-                onBack: goMenu,
-              ),
-              StoreScreen(
-                coins: _coins,
-                premium: _premium,
-                activeSkin: _activeSkin,
-                ownedSkins: _ownedSkins,
-                skinShards: _skinShards,
-                activeCourtTheme: _activeCourtTheme,
-                ownedCourtThemes: _ownedCourtThemes,
-                onEquipSkin: _equipSkin,
-                onBuySkin: _buySkin,
-                onCraftSkin: _craftSkin,
-                onEquipCourtTheme: _equipCourtTheme,
-                onBuyCourtTheme: _buyCourtTheme,
-                onBuyJokerPack: _buyJokerPack,
-                onActivatePremium: _activatePremium,
-                onBack: goMenu,
-              ),
-              HowToPlayScreen(onBack: goMenu),
-              AccountScreen(
-                backend: _backend,
-                playerName: _playerName,
-                email: widget.player.emailLabel,
-                canDeleteAccount: widget.player.isFirebaseBacked,
-                coins: _coins,
-                premium: _premium,
-                seasonXp: _seasonXp,
-                bestStreak: _bestStreak,
-                currentStreak: _currentStreak,
-                totalStars: _totalStars,
-                totalWins: _totalWins,
-                lives: _lives,
-                achievementMask: _achievementMask,
-                activeSkin: _activeSkin,
-                onSignOut: () => _signOut(context),
-                onChanged: (value) => setState(() => _playerName = value),
-                onBack: goMenu,
-              ),
-            ],
+        body: HkArenaBackdrop(
+          child: SafeArea(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                for (final (i, child)
+                    in [
+                      MainMenuScreen(
+                        playerName: _playerName,
+                        coins: _coins,
+                        premium: _premium,
+                        seasonXp: _seasonXp,
+                        bestStreak: _bestStreak,
+                        activeSkin: _activeSkin,
+                        dailyWins: _dailyWins,
+                        dailyBonusCoins: _dailyBonusCoins,
+                        dailyStars: _dailyStars,
+                        dailyClaimMask: _dailyClaimMask,
+                        unlockedLevelIndex: _unlockedLevelIndex,
+                        totalStars: _totalStars,
+                        totalWins: _totalWins,
+                        lastLoginRewardKey: _lastLoginRewardKey,
+                        lives: _lives,
+                        achievementMask: _achievementMask,
+                        seasonRewardKey: _seasonRewardKey,
+                        chestClaimMask: _chestClaimMask,
+                        skinShards: _skinShards,
+                        inviteCode: _inviteCode,
+                        onOpen: (value) => setState(() => _tab = value),
+                        onContinue: continueGame,
+                        onClaimChest: _claimChest,
+                        onClaimInviteReward: _claimInviteReward,
+                      ),
+                      PlayScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        coins: _coins,
+                        lives: _lives,
+                        nextLifeIn: _nextLifeIn,
+                        refillPrice: lifeRefillPrice,
+                        routeJokers: _routeJokers,
+                        breakerJokers: _breakerJokers,
+                        keyJokers: _keyJokers,
+                        premium: _premium,
+                        activeSkin: _activeSkin,
+                        activeCourtTheme: _activeCourtTheme,
+                        selectedLevelIndex: _selectedLevelIndex,
+                        unlockedLevelIndex: _unlockedLevelIndex,
+                        onLevelSelected:
+                            (value) =>
+                                setState(() => _selectedLevelIndex = value),
+                        onLevelCompleted: _unlockNext,
+                        onRunCompleted: _recordLevelFinish,
+                        onRunFailed: _loseLife,
+                        onCoinsEarned: _addCoins,
+                        onSpendJoker: _spendJoker,
+                        onRefillLives: _buyLifeRefill,
+                        onOutOfLives: outOfLives,
+                        onAdForLife: _adForLife,
+                        onAdForDoubleReward: _adForDoubleReward,
+                        onAdForJoker: _adForJoker,
+                        onOpenStore: () => setState(() => _tab = 4),
+                        onBack: goMenu,
+                      ),
+                      LeaderboardScreen(backend: _backend, onBack: goMenu),
+                      ArenaScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        selectedLevelIndex: _selectedLevelIndex,
+                        onLevelSelected:
+                            (value) =>
+                                setState(() => _selectedLevelIndex = value),
+                        onBack: goMenu,
+                      ),
+                      StoreScreen(
+                        coins: _coins,
+                        lives: _lives,
+                        nextLifeIn: _nextLifeIn,
+                        refillPrice: lifeRefillPrice,
+                        onRefillLives: _buyLifeRefill,
+                        premium: _premium,
+                        activeSkin: _activeSkin,
+                        ownedSkins: _ownedSkins,
+                        skinShards: _skinShards,
+                        activeCourtTheme: _activeCourtTheme,
+                        ownedCourtThemes: _ownedCourtThemes,
+                        onEquipSkin: _equipSkin,
+                        onBuySkin: _buySkin,
+                        onCraftSkin: _craftSkin,
+                        onEquipCourtTheme: _equipCourtTheme,
+                        onBuyCourtTheme: _buyCourtTheme,
+                        onBuyJokerPack: _buyJokerPack,
+                        onAdForCoins: _adForCoins,
+                        onBack: goMenu,
+                      ),
+                      HowToPlayScreen(onBack: goMenu),
+                      AccountScreen(
+                        backend: _backend,
+                        playerName: _playerName,
+                        email: widget.player.emailLabel,
+                        canDeleteAccount: widget.player.isFirebaseBacked,
+                        coins: _coins,
+                        premium: _premium,
+                        seasonXp: _seasonXp,
+                        bestStreak: _bestStreak,
+                        currentStreak: _currentStreak,
+                        totalStars: _totalStars,
+                        totalWins: _totalWins,
+                        lives: _lives,
+                        achievementMask: _achievementMask,
+                        activeSkin: _activeSkin,
+                        onSignOut: () => _signOut(context),
+                        onChanged:
+                            (value) => setState(() => _playerName = value),
+                        onBack: goMenu,
+                      ),
+                    ].indexed)
+                  // Hidden tabs keep their state but must not tick: a game left
+                  // running in the background would burn time and lives.
+                  TickerMode(
+                    enabled: i == _tab,
+                    // Menu and play screen lay themselves out; the other tabs
+                    // read best as a centred column on tablets.
+                    child: i <= 1 ? child : _TabletColumn(child: child),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1105,6 +1238,24 @@ class _GameShellState extends State<GameShell> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => AuthGate(firebaseReady: Firebase.apps.isNotEmpty),
+      ),
+    );
+  }
+}
+
+/// Keeps list screens to a readable width on tablets, centred.
+class _TabletColumn extends StatelessWidget {
+  const _TabletColumn({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: child,
       ),
     );
   }
@@ -1193,73 +1344,6 @@ class MainMenuScreen extends StatelessWidget {
       onClaimInviteReward: onClaimInviteReward,
     );
   }
-
-  Widget legacyBuild(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xff07131a), Color(0xff0d1117), Color(0xff171008)],
-        ),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-        children: [
-          PremiumLobbyHeader(
-            playerName: playerName,
-            coins: coins,
-            premium: premium,
-            unlockedLevelIndex: unlockedLevelIndex,
-            onAccount: () => onOpen(6),
-          ),
-          const SizedBox(height: 10),
-          MenuHeroCard(
-            unlockedLevelIndex: unlockedLevelIndex,
-            onPlay: onContinue,
-            onArena: () => onOpen(3),
-          ),
-          const SizedBox(height: 12),
-          LevelProgressStrip(unlockedLevelIndex: unlockedLevelIndex),
-          const SizedBox(height: 12),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.12,
-            children: [
-              MenuCard(
-                icon: Icons.leaderboard,
-                title: 'Siralama',
-                body: 'Gunluk, haftalik ve aylik podyum.',
-                onTap: () => onOpen(2),
-              ),
-              MenuCard(
-                icon: Icons.storefront,
-                title: 'Market',
-                body: 'Joker, coin ve premium alanı.',
-                onTap: () => onOpen(4),
-              ),
-              MenuCard(
-                icon: Icons.school,
-                title: 'Nasil Oynanir',
-                body: 'Atis, kapilar, jokerler ve skor.',
-                onTap: () => onOpen(5),
-              ),
-              MenuCard(
-                icon: Icons.groups,
-                title: 'Arena',
-                body: 'Arkadasinla oda yarisi.',
-                onTap: () => onOpen(3),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class GameLobbyMenu extends StatelessWidget {
@@ -1319,461 +1403,185 @@ class GameLobbyMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nextLevel = unlockedLevelIndex + 1;
-    final progress = (nextLevel / GameLevel.samples.length).clamp(0.0, 1.0);
-    return Stack(
-      children: [
-        const GameLobbyBackdrop(),
-        SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final heroGap = math.max(
-                14.0,
-                math.min(34.0, constraints.maxHeight * 0.04),
-              );
-              return SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+    final total = GameLevel.samples.length;
+    final progress = (nextLevel / total).clamp(0.0, 1.0);
+    final levelName =
+        GameLevel.samples[unlockedLevelIndex.clamp(0, total - 1)].name;
+    return HkArenaBackdrop(
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _PlayerBadge(
+                        playerName: playerName,
+                        premium: premium,
+                        onAccount: () => onOpen(6),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _CoinBadge(coins: coins),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                HkPanel(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                  radius: 26,
+                  accent: Hk.orange,
+                  glow: true,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Expanded(
-                            child: _PlayerBadge(
-                              playerName: playerName,
-                              premium: premium,
-                              onAccount: () => onOpen(6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'HOOP KEYS',
+                                  style: Hk.caps(12, color: Hk.orange),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'BÖLÜM $nextLevel',
+                                  style: Hk.headline(44, italic: true),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  levelName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Hk.body(15),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          _CoinBadge(coins: coins),
+                          const _MenuBallEmblem(compact: true),
                         ],
                       ),
-                      SizedBox(height: heroGap),
-                      _ArenaHeroPanel(nextLevel: nextLevel),
                       const SizedBox(height: 16),
-                      _SeasonLeagueStrip(
-                        seasonXp: seasonXp,
-                        bestStreak: bestStreak,
-                        activeSkin: activeSkin,
-                        seasonRewardKey: seasonRewardKey,
-                      ),
-                      const SizedBox(height: 12),
-                      _DailyQuestPanel(
-                        wins: dailyWins,
-                        bonusCoins: dailyBonusCoins,
-                        stars: dailyStars,
-                        claimMask: dailyClaimMask,
-                      ),
-                      const SizedBox(height: 12),
-                      DailyRewardCalendar(
-                        claimedToday:
-                            lastLoginRewardKey == DailyQuest.todayKey(),
-                      ),
-                      const SizedBox(height: 12),
-                      _PlayerProfileStrip(
-                        totalStars: totalStars,
-                        totalWins: totalWins,
-                        unlockedLevelIndex: unlockedLevelIndex,
-                        lives: lives,
-                        achievementMask: achievementMask,
-                      ),
-                      const SizedBox(height: 12),
-                      LiveEventPanel(
-                        unlockedLevelIndex: unlockedLevelIndex,
-                        skinShards: skinShards,
-                      ),
-                      const SizedBox(height: 12),
-                      ChestRoadPanel(
-                        unlockedLevelIndex: unlockedLevelIndex,
-                        claimMask: chestClaimMask,
-                        onClaim: onClaimChest,
-                      ),
-                      const SizedBox(height: 12),
-                      InvitePanel(
-                        code: inviteCode,
-                        claimed: achievementMask & InviteReward.claimBit != 0,
-                        onClaim: onClaimInviteReward,
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          color: Colors.black.withValues(alpha: 0.26),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.28),
-                              blurRadius: 24,
-                              offset: const Offset(0, 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 6,
+                              ),
                             ),
-                          ],
-                        ),
-                        child: _ProgressRunway(
-                          progress: progress,
-                          level: nextLevel,
-                        ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '$nextLevel / $total',
+                            style: Hk.number(14, color: Hk.textSoft),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 18),
-                      _PlayButton(onPressed: onContinue),
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              const Color(0xff081411).withValues(alpha: 0.92),
-                              const Color(0xff0d2923).withValues(alpha: 0.92),
-                            ],
-                          ),
-                          border: Border.all(
-                            color: const Color(
-                              0xff19f5a8,
-                            ).withValues(alpha: 0.20),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _DockAction(
-                              icon: Icons.leaderboard,
-                              label: 'Siralama',
-                              onTap: () => onOpen(2),
-                            ),
-                            _DockAction(
-                              icon: Icons.storefront,
-                              label: 'Market',
-                              onTap: () => onOpen(4),
-                            ),
-                            _DockAction(
-                              icon: Icons.school,
-                              label: 'Rehber',
-                              onTap: () => onOpen(5),
-                            ),
-                            _DockAction(
-                              icon: Icons.groups_rounded,
-                              label: 'Arena',
-                              onTap: () => onOpen(3),
-                            ),
-                          ],
-                        ),
-                      ),
+                      HkPrimaryButton(label: 'OYNA', onPressed: onContinue),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class GameLobbyBackdrop extends StatefulWidget {
-  const GameLobbyBackdrop({super.key});
-
-  @override
-  State<GameLobbyBackdrop> createState() => _GameLobbyBackdropState();
-}
-
-class _GameLobbyBackdropState extends State<GameLobbyBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 8),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xff101720), Color(0xff26190e), Color(0xff6f3b16)],
-        ),
-      ),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder:
-            (context, child) => CustomPaint(
-              painter: GameLobbyPainter(_controller.value),
-              child: child,
-            ),
-        child: const SizedBox.expand(),
-      ),
-    );
-  }
-}
-
-class GameLobbyPainter extends CustomPainter {
-  const GameLobbyPainter(this.progress);
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pulse = progress * math.pi * 2;
-    final vignette =
-        Paint()
-          ..shader = RadialGradient(
-            center: Alignment(math.sin(pulse) * 0.10, -0.40),
-            radius: 1.25,
-            colors: [
-              const Color(0xff774014).withValues(alpha: 0.38),
-              Colors.transparent,
-              Colors.black.withValues(alpha: 0.55),
-            ],
-            stops: const [0.0, 0.56, 1.0],
-          ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, vignette);
-
-    final light =
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              const Color(
-                0xffffd166,
-              ).withValues(alpha: 0.20 + math.sin(pulse * 1.4).abs() * 0.08),
-              Colors.transparent,
-            ],
-          ).createShader(
-            Rect.fromCircle(
-              center: Offset(
-                size.width * (0.5 + math.sin(pulse) * 0.07),
-                size.height * 0.15,
-              ),
-              radius: size.width * 0.55,
-            ),
-          );
-    canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.15),
-      size.width,
-      light,
-    );
-
-    final line =
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.16)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2;
-    final woodLine =
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.075)
-          ..strokeWidth = 1;
-    for (var x = -size.width; x < size.width * 2; x += 34) {
-      canvas.drawLine(
-        Offset(x.toDouble(), 0),
-        Offset(x + size.height * 0.18, size.height),
-        woodLine,
-      );
-    }
-    canvas.drawLine(
-      Offset(0, size.height * 0.55),
-      Offset(size.width, size.height * 0.55),
-      line,
-    );
-    canvas.drawCircle(Offset(size.width * 0.5, size.height * 0.55), 82, line);
-    canvas.drawArc(
-      Rect.fromCircle(
-        center: Offset(size.width * 0.5, size.height * 0.92),
-        radius: size.width * 0.42,
-      ),
-      math.pi,
-      math.pi,
-      false,
-      line,
-    );
-
-    for (var i = 0; i < 7; i++) {
-      final t = i / 6;
-      final x = size.width * t;
-      final h = 16 + math.sin(pulse * 2 + i) * 6;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x - 10, size.height * 0.08, 20, h),
-          const Radius.circular(4),
-        ),
-        Paint()
-          ..color = Color.lerp(
-            const Color(0xff19f5a8),
-            const Color(0xffffd166),
-            (math.sin(pulse + i) + 1) / 2,
-          )!.withValues(alpha: 0.18),
-      );
-    }
-
-    final lane =
-        Paint()
-          ..color = const Color(0x44ffffff)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3;
-    final laneRect = Rect.fromCenter(
-      center: Offset(size.width * 0.5, size.height * 0.82),
-      width: size.width * 0.42,
-      height: size.height * 0.20,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(laneRect, const Radius.circular(10)),
-      lane,
-    );
-
-    final hoopPaint =
-        Paint()
-          ..color = const Color(0xff19f5a8).withValues(alpha: 0.42)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4;
-    final boardPaint =
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.15)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3;
-    final hoopCenter = Offset(size.width * 0.5, size.height * 0.23);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: hoopCenter - const Offset(0, 28),
-          width: 116,
-          height: 70,
-        ),
-        const Radius.circular(6),
-      ),
-      boardPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: hoopCenter + const Offset(0, 22),
-        width: 92,
-        height: 22,
-      ),
-      hoopPaint,
-    );
-    final netPaint =
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.18)
-          ..strokeWidth = 1.4;
-    for (var i = -3; i <= 3; i++) {
-      canvas.drawLine(
-        hoopCenter + Offset(i * 13.0, 33),
-        hoopCenter + Offset(i * 7.0, 70),
-        netPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant GameLobbyPainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
-
-class _ArenaHeroPanel extends StatelessWidget {
-  const _ArenaHeroPanel({required this.nextLevel});
-
-  final int nextLevel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const _MenuBallEmblem(),
-        const SizedBox(height: 14),
-        Text(
-          'Hoop Keys',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0,
-            color: const Color(0xfffff4dc),
-            shadows: [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.75),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-              const Shadow(color: Color(0x99ff8a2a), blurRadius: 30),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.32),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0x44ffd166)),
-          ),
-          child: Text(
-            'Bolum $nextLevel  -  bonus topla, sek, potaya ak',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xeaffffff),
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff8a2a).withValues(alpha: 0.48),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 66,
-        child: FilledButton.icon(
-          onPressed: onPressed,
-          icon: const Icon(Icons.play_arrow_rounded, size: 38),
-          label: const Text(
-            'OYNA',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-          ),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xffff8a2a),
-            foregroundColor: Colors.black,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(999),
-              side: const BorderSide(color: Color(0xffffe5a8), width: 2),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.leaderboard_rounded,
+                        label: 'Sıralama',
+                        color: Hk.gold,
+                        onTap: () => onOpen(2),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.storefront_rounded,
+                        label: 'Market',
+                        color: Hk.orange,
+                        onTap: () => onOpen(4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.menu_book_rounded,
+                        label: 'Rehber',
+                        color: Hk.cyan,
+                        onTap: () => onOpen(5),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: HkQuickAction(
+                        icon: Icons.groups_rounded,
+                        label: 'Arena',
+                        color: Hk.violet,
+                        onTap: () => onOpen(3),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                const HkSectionHeader('SEZON'),
+                _SeasonLeagueStrip(
+                  seasonXp: seasonXp,
+                  bestStreak: bestStreak,
+                  activeSkin: activeSkin,
+                  seasonRewardKey: seasonRewardKey,
+                ),
+                const SizedBox(height: 10),
+                _PlayerProfileStrip(
+                  totalStars: totalStars,
+                  totalWins: totalWins,
+                  unlockedLevelIndex: unlockedLevelIndex,
+                  lives: lives,
+                  achievementMask: achievementMask,
+                ),
+                const SizedBox(height: 22),
+                const HkSectionHeader('GÜNLÜK'),
+                _DailyQuestPanel(
+                  wins: dailyWins,
+                  bonusCoins: dailyBonusCoins,
+                  stars: dailyStars,
+                  claimMask: dailyClaimMask,
+                ),
+                const SizedBox(height: 10),
+                DailyRewardCalendar(
+                  claimedToday: lastLoginRewardKey == DailyQuest.todayKey(),
+                ),
+                const SizedBox(height: 22),
+                const HkSectionHeader('ÖDÜLLER VE ETKİNLİKLER'),
+                LiveEventPanel(
+                  unlockedLevelIndex: unlockedLevelIndex,
+                  skinShards: skinShards,
+                ),
+                const SizedBox(height: 10),
+                ChestRoadPanel(
+                  unlockedLevelIndex: unlockedLevelIndex,
+                  claimMask: chestClaimMask,
+                  onClaim: onClaimChest,
+                ),
+                const SizedBox(height: 10),
+                InvitePanel(
+                  code: inviteCode,
+                  claimed: achievementMask & InviteReward.claimBit != 0,
+                  onClaim: onClaimInviteReward,
+                ),
+                const SizedBox(height: 10),
+                HkPanel(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                  child: _ProgressRunway(progress: progress, level: nextLevel),
+                ),
+              ],
             ),
           ),
         ),
@@ -1791,19 +1599,31 @@ class LoginGameMark extends StatelessWidget {
       children: [
         const _MenuBallEmblem(compact: true),
         const SizedBox(height: 14),
-        Text(
-          'Hoop Keys',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0,
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'HOOP ',
+                style: Hk.headline(48, italic: true, spacing: 2),
+              ),
+              TextSpan(
+                text: 'KEYS',
+                style: Hk.headline(
+                  48,
+                  color: Hk.orange,
+                  italic: true,
+                  spacing: 2,
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Sek, hizlan, bonus topla, potaya gir.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xc7ffffff)),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Sek, hızlan, bonus topla, potaya gir.',
+          textAlign: TextAlign.center,
+          style: Hk.body(15),
         ),
       ],
     );
@@ -1823,35 +1643,64 @@ class _PlayerBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onAccount,
-      child: Container(
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.34),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor:
-                  premium ? const Color(0xffffd166) : const Color(0xff1f6f62),
-              foregroundColor: Colors.black,
-              child: Icon(premium ? Icons.workspace_premium : Icons.person),
+    final name = playerName.trim().isEmpty ? 'Oyuncu' : playerName.trim();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: onAccount,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, 2, 10, 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [Hk.orange, Hk.gold]),
+                  ),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(0xff111a2e),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      name.characters.first.toUpperCase(),
+                      style: Hk.headline(18),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Hk.label(15),
+                      ),
+                      Text(
+                        premium ? 'PREMIUM' : 'PROFİL',
+                        style: Hk.caps(
+                          9.5,
+                          color: premium ? Hk.gold : Hk.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                playerName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1866,29 +1715,35 @@ class _CoinBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      height: 38,
+      padding: const EdgeInsets.fromLTRB(6, 0, 14, 0),
       decoration: BoxDecoration(
-        color: const Color(0xffffd166),
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffffd166).withValues(alpha: 0.24),
-            blurRadius: 18,
-          ),
-        ],
+        borderRadius: BorderRadius.circular(19),
+        color: Colors.white.withValues(alpha: 0.06),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.monetization_on, color: Colors.black),
-          const SizedBox(width: 6),
-          Text(
-            '$coins',
-            style: const TextStyle(
-              color: Colors.black,
-              fontWeight: FontWeight.w900,
+          Container(
+            width: 26,
+            height: 26,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xffffe9a8), Hk.gold, Color(0xffc9781a)],
+              ),
+            ),
+            child: const Icon(
+              Icons.toll_rounded,
+              size: 16,
+              color: Color(0xff5b3b00),
             ),
           ),
+          const SizedBox(width: 8),
+          Text('$coins', style: Hk.number(18)),
         ],
       ),
     );
@@ -1910,7 +1765,7 @@ class _MenuBallEmblem extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: const Color(0xffff8a2a).withValues(alpha: 0.42),
+            color: const Color(0xffff7a1a).withValues(alpha: 0.42),
             blurRadius: 34,
           ),
         ],
@@ -1930,7 +1785,7 @@ class _MenuBallEmblem extends StatelessWidget {
               height: compact ? 30 : 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xffffd166),
+                color: const Color(0xffffc94d),
                 border: Border.all(color: Colors.black87, width: 2),
                 boxShadow: [
                   BoxShadow(
@@ -1942,7 +1797,7 @@ class _MenuBallEmblem extends StatelessWidget {
               ),
               child: Icon(
                 Icons.key,
-                color: const Color(0xff0f1724),
+                color: const Color(0xff0c1222),
                 size: compact ? 18 : 23,
               ),
             ),
@@ -1963,7 +1818,7 @@ class _BasketballEmblemPainter extends CustomPainter {
         Paint()
           ..shader = const RadialGradient(
             center: Alignment(-0.35, -0.45),
-            colors: [Color(0xfffff2a8), Color(0xffff8a2a), Color(0xff7c2e0d)],
+            colors: [Color(0xfffff2a8), Color(0xffff7a1a), Color(0xff7c2e0d)],
           ).createShader(rect);
     canvas.drawOval(rect.deflate(size.width * 0.04), ballPaint);
 
@@ -2018,48 +1873,6 @@ class _BasketballEmblemPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _HudGameIcon extends StatelessWidget {
-  const _HudGameIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff8a2a).withValues(alpha: 0.42),
-            blurRadius: 10,
-          ),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const CustomPaint(
-            painter: _BasketballEmblemPainter(),
-            child: SizedBox.expand(),
-          ),
-          Positioned(
-            right: 1,
-            bottom: 1,
-            child: Container(
-              width: 13,
-              height: 13,
-              decoration: BoxDecoration(
-                color: const Color(0xffffd166),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.black87, width: 1),
-              ),
-              child: const Icon(Icons.key, color: Colors.black87, size: 8),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ProgressRunway extends StatelessWidget {
   const _ProgressRunway({required this.progress, required this.level});
 
@@ -2087,7 +1900,7 @@ class _ProgressRunway extends StatelessWidget {
             minHeight: 12,
             value: progress,
             backgroundColor: Colors.black.withValues(alpha: 0.35),
-            valueColor: const AlwaysStoppedAnimation(Color(0xff19f5a8)),
+            valueColor: const AlwaysStoppedAnimation(Color(0xff3be3ff)),
           ),
         ),
       ],
@@ -2113,57 +1926,91 @@ class _SeasonLeagueStrip extends StatelessWidget {
     final league = PlayerLeague.fromXp(seasonXp);
     final rewardReady =
         seasonXp >= 550 && seasonRewardKey != SeasonReward.currentKey();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.30),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: league.color.withValues(alpha: 0.45)),
-      ),
+    final next = league.ceiling;
+    return HkPanel(
+      accent: league.color,
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: league.color,
-            foregroundColor: Colors.black,
-            child: Icon(league.icon),
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.4),
+                colors: [
+                  Color.lerp(league.color, Colors.white, 0.35)!,
+                  league.color,
+                  Color.lerp(league.color, Colors.black, 0.45)!,
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: league.color.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                ),
+              ],
+            ),
+            child: Icon(league.icon, color: Hk.bg0, size: 28),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${league.name} Ligi',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${league.name.toUpperCase()} LİGİ',
+                        style: Hk.title(19),
+                      ),
+                    ),
+                    Text(
+                      '${hkNumber(seasonXp)} XP',
+                      style: Hk.number(16, color: league.color),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 8),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 8,
-                    value: league.progress,
-                    backgroundColor: Colors.black.withValues(alpha: 0.34),
-                    valueColor: AlwaysStoppedAnimation(league.color),
+                  borderRadius: BorderRadius.circular(99),
+                  child: Stack(
+                    children: [
+                      Container(
+                        height: 7,
+                        color: Colors.white.withValues(alpha: 0.07),
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: league.progress.clamp(0.02, 1.0),
+                        child: Container(
+                          height: 7,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                league.color,
+                                Color.lerp(league.color, Colors.white, 0.4)!,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  rewardReady
+                      ? 'Sezon ödülü hazır  ·  Seri $bestStreak'
+                      : 'Sonraki lig ${hkNumber(next)} XP  ·  Seri $bestStreak',
+                  style: Hk.body(
+                    12,
+                    color: rewardReady ? Hk.gold : Hk.textMuted,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '$seasonXp XP',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-              Text(
-                rewardReady
-                    ? 'Odul hazir | Seri $bestStreak'
-                    : 'Seri $bestStreak | ${activeSkin.title}',
-                style: const TextStyle(color: Colors.white60, fontSize: 11),
-              ),
-            ],
           ),
         ],
       ),
@@ -2187,66 +2034,98 @@ class _DailyQuestPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = [wins, bonusCoins, stars];
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff071f1c).withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x5519f5a8)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.today, color: Color(0xffffd166), size: 18),
-              SizedBox(width: 7),
+              const HkIconTile(
+                icon: Icons.flag_rounded,
+                color: Hk.cyan,
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('GÜNLÜK GÖREVLER', style: Hk.title(17))),
               Text(
-                'Gunluk Gorevler',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                '${List.generate(DailyQuest.items.length, (i) => claimMask & (1 << i) != 0).where((c) => c).length}/${DailyQuest.items.length}',
+                style: Hk.number(15, color: Hk.textSoft),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ...List.generate(DailyQuest.items.length, (index) {
             final quest = DailyQuest.items[index];
             final value = values[index];
             final done = value >= quest.target;
             final claimed = claimMask & (1 << index) != 0;
+            final progress = (value / quest.target).clamp(0.0, 1.0);
+            final color = claimed || done ? Hk.gold : Hk.cyan;
             return Padding(
-              padding: EdgeInsets.only(
-                bottom: index == DailyQuest.items.length - 1 ? 0 : 7,
-              ),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Row(
                 children: [
                   Icon(
-                    claimed
-                        ? Icons.verified
-                        : done
-                        ? Icons.card_giftcard
-                        : quest.icon,
-                    color:
-                        claimed || done
-                            ? const Color(0xffffd166)
-                            : Colors.white60,
+                    claimed ? Icons.check_circle_rounded : quest.icon,
+                    color: claimed || done ? Hk.gold : Hk.textMuted,
                     size: 18,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '${quest.title}  $value/${quest.target}',
-                      style: const TextStyle(fontSize: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                quest.title,
+                                style: Hk.label(
+                                  13.5,
+                                  color: claimed ? Hk.textSoft : Hk.text,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${math.min(value, quest.target)}/${quest.target}',
+                              style: Hk.number(13, color: Hk.textSoft),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            minHeight: 5,
+                            value: progress,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.07,
+                            ),
+                            valueColor: AlwaysStoppedAnimation(color),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    claimed ? '+${quest.rewardCoins}' : '${quest.rewardCoins}c',
-                    style: TextStyle(
-                      color:
-                          claimed || done
-                              ? const Color(0xffffd166)
-                              : Colors.white54,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: Hk.gold.withValues(alpha: claimed ? 0.16 : 0.07),
+                    ),
+                    child: Text(
+                      claimed
+                          ? '+${quest.rewardCoins}'
+                          : '${quest.rewardCoins}',
+                      style: Hk.number(
+                        13,
+                        color: claimed ? Hk.gold : Hk.textSoft,
+                      ),
                     ),
                   ),
                 ],
@@ -2277,53 +2156,39 @@ class _PlayerProfileStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.favorite, '$lives/${GameEconomy.maxLives}', 'Can'),
-      (Icons.star, '$totalStars', 'Yildiz'),
-      (Icons.sports_score, '$totalWins', 'Bitis'),
+      (Icons.favorite_rounded, '$lives/${GameEconomy.maxLives}', 'CAN', Hk.red),
+      (Icons.star_rounded, '$totalStars', 'YILDIZ', Hk.gold),
+      (Icons.sports_score_rounded, '$totalWins', 'BİTİŞ', Hk.cyan),
       (
-        Icons.emoji_events,
-        '${AchievementRule.completedCount(achievementMask)}',
-        'Rozet',
+        Icons.emoji_events_rounded,
+        '${AchievementRule.completedCount(achievementMask)}/${AchievementRule.items.length}',
+        'ROZET',
+        Hk.violet,
       ),
     ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) ...[
             Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Column(
                 children: [
-                  Icon(items[i].$1, color: const Color(0xffffd166), size: 18),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          items[i].$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(items[i].$1, color: items[i].$4, size: 18),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(items[i].$2, style: Hk.number(20)),
                         ),
-                        Text(
-                          items[i].$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 3),
+                  Text(items[i].$3, style: Hk.caps(9.5)),
                 ],
               ),
             ),
@@ -2331,7 +2196,7 @@ class _PlayerProfileStrip extends StatelessWidget {
               Container(
                 width: 1,
                 height: 30,
-                color: Colors.white.withValues(alpha: 0.10),
+                color: Colors.white.withValues(alpha: 0.08),
               ),
           ],
         ],
@@ -2351,42 +2216,41 @@ class DailyRewardCalendar extends StatelessWidget {
     final todayIndex =
         today.difference(DateTime(2026)).inDays.abs() %
         DailyReward.rewards.length;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff1d1508).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x55ffd166)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.card_giftcard, color: Color(0xffffd166)),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Gunluk Odul Takvimi',
-                  style: TextStyle(fontWeight: FontWeight.w900),
-                ),
+              const HkIconTile(
+                icon: Icons.redeem_rounded,
+                color: Hk.gold,
+                size: 34,
               ),
-              Text(
-                claimedToday ? 'Alindi' : 'Hazir',
-                style: TextStyle(
-                  color:
-                      claimedToday
-                          ? const Color(0xff19f5a8)
-                          : const Color(0xffffd166),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
+              const SizedBox(width: 10),
+              Expanded(child: Text('GİRİŞ ÖDÜLLERİ', style: Hk.title(17))),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: (claimedToday ? Hk.green : Hk.gold).withValues(
+                    alpha: 0.12,
+                  ),
+                ),
+                child: Text(
+                  claimedToday ? 'BUGÜN ALINDI' : 'HAZIR',
+                  style: Hk.caps(10, color: claimedToday ? Hk.green : Hk.gold),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           SizedBox(
-            height: 82,
+            height: 92,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -2395,49 +2259,64 @@ class DailyRewardCalendar extends StatelessWidget {
               itemBuilder: (context, index) {
                 final reward = DailyReward.rewards[index];
                 final active = index == todayIndex;
+                final big = index == DailyReward.rewards.length - 1;
                 return Container(
-                  width: 82,
-                  padding: const EdgeInsets.all(8),
+                  width: 78,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color:
-                        active
-                            ? const Color(0xffffd166).withValues(alpha: 0.20)
-                            : Colors.black.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors:
+                          active
+                              ? [
+                                Hk.gold.withValues(alpha: 0.24),
+                                Hk.gold.withValues(alpha: 0.06),
+                              ]
+                              : [
+                                Colors.white.withValues(alpha: 0.05),
+                                Colors.white.withValues(alpha: 0.02),
+                              ],
+                    ),
                     border: Border.all(
                       color:
                           active
-                              ? const Color(0xffffd166)
-                              : Colors.white.withValues(alpha: 0.10),
+                              ? Hk.gold.withValues(alpha: 0.8)
+                              : Colors.white.withValues(alpha: 0.08),
                     ),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        active && claimedToday
-                            ? Icons.verified
-                            : Icons.card_giftcard,
-                        color: const Color(0xffffd166),
-                        size: 20,
-                      ),
-                      const SizedBox(height: 5),
                       Text(
-                        reward.title,
+                        reward.title.toUpperCase(),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 11,
+                        style: Hk.caps(
+                          9.5,
+                          color: active ? Hk.gold : Hk.textMuted,
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      Icon(
+                        active && claimedToday
+                            ? Icons.check_circle_rounded
+                            : big
+                            ? Icons.workspace_premium_rounded
+                            : Icons.toll_rounded,
+                        color:
+                            active ? Hk.gold : (big ? Hk.orange : Hk.textSoft),
+                        size: 22,
+                      ),
+                      const SizedBox(height: 4),
                       Text(
-                        reward.summary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 10,
+                        '${reward.coins}',
+                        style: Hk.number(
+                          16,
+                          color: active ? Hk.text : Hk.textSoft,
                         ),
                       ),
                     ],
@@ -2465,40 +2344,37 @@ class LiveEventPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final event = LiveEvent.today();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff101827).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x557dd3fc)),
-      ),
+    return HkPanel(
+      accent: Hk.violet,
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff7dd3fc),
-            foregroundColor: Colors.black,
-            child: Icon(event.icon),
-          ),
-          const SizedBox(width: 10),
+          HkIconTile(icon: event.icon, color: Hk.violet, size: 46),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  event.title,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
+                Text('GÜNÜN ETKİNLİĞİ', style: Hk.caps(10, color: Hk.violet)),
+                const SizedBox(height: 2),
+                Text(event.title, style: Hk.title(17)),
+                const SizedBox(height: 2),
                 Text(
                   event.body,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Chip(label: Text('${unlockedLevelIndex + 1}.B | $skinShards parca')),
+          const SizedBox(width: 10),
+          Column(
+            children: [
+              Text('$skinShards', style: Hk.number(20, color: Hk.violet)),
+              Text('PARÇA', style: Hk.caps(9)),
+            ],
+          ),
         ],
       ),
     );
@@ -2527,27 +2403,27 @@ class ChestRoadPanel extends StatelessWidget {
       for (var i = start; i < math.min(ChestReward.maxChests, start + 4); i++)
         i,
     ];
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff1d1508).withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x55ffd166)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.inventory_2, color: Color(0xffffd166)),
-              SizedBox(width: 8),
+              const HkIconTile(
+                icon: Icons.inventory_2_rounded,
+                color: Hk.orange,
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('SANDIK YOLU', style: Hk.title(17))),
               Text(
-                'Bolum Sandiklari',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                'Her 5 bölümde bir',
+                style: Hk.body(12, color: Hk.textMuted),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
               for (final index in visible)
@@ -2588,48 +2464,76 @@ class _ChestNode extends StatelessWidget {
     final requiredLevel = (index + 1) * 5;
     final ready = unlockedLevelIndex + 1 >= requiredLevel && !claimed;
     final locked = unlockedLevelIndex + 1 < requiredLevel;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: ready ? onClaim : null,
-      child: Ink(
-        height: 82,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color:
-              ready
-                  ? const Color(0xffffd166).withValues(alpha: 0.20)
-                  : Colors.black.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: ready ? const Color(0xffffd166) : Colors.white12,
+    final color =
+        ready
+            ? Hk.gold
+            : claimed
+            ? Hk.green
+            : Hk.textMuted;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: ready ? onClaim : null,
+        child: Ink(
+          height: 92,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors:
+                  ready
+                      ? [
+                        Hk.gold.withValues(alpha: 0.26),
+                        Hk.orange.withValues(alpha: 0.08),
+                      ]
+                      : [
+                        Colors.white.withValues(alpha: 0.05),
+                        Colors.white.withValues(alpha: 0.02),
+                      ],
+            ),
+            border: Border.all(
+              color: ready ? Hk.gold : Colors.white.withValues(alpha: 0.08),
+            ),
+            boxShadow: [
+              if (ready)
+                BoxShadow(
+                  color: Hk.gold.withValues(alpha: 0.25),
+                  blurRadius: 16,
+                  spreadRadius: -4,
+                ),
+            ],
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              claimed
-                  ? Icons.verified
-                  : locked
-                  ? Icons.lock
-                  : Icons.inventory_2,
-              color:
-                  ready || claimed ? const Color(0xffffd166) : Colors.white54,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'B$requiredLevel',
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-            Text(
-              claimed
-                  ? 'Alindi'
-                  : ready
-                  ? 'Ac'
-                  : 'Kilitli',
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
-            ),
-          ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                claimed
+                    ? Icons.check_circle_rounded
+                    : locked
+                    ? Icons.lock_rounded
+                    : Icons.inventory_2_rounded,
+                color: color,
+                size: ready ? 26 : 22,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'B$requiredLevel',
+                style: Hk.number(16, color: locked ? Hk.textMuted : Hk.text),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                claimed
+                    ? 'ALINDI'
+                    : ready
+                    ? 'AÇ'
+                    : 'KİLİTLİ',
+                style: Hk.caps(9.5, color: color),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2650,529 +2554,49 @@ class InvitePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff071f1c).withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x5519f5a8)),
-      ),
+    return HkPanel(
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: Color(0xff19f5a8),
-            foregroundColor: Colors.black,
-            child: Icon(Icons.group_add),
+          const HkIconTile(
+            icon: Icons.group_add_rounded,
+            color: Hk.cyan,
+            size: 46,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Arkadas Daveti',
-                  style: TextStyle(fontWeight: FontWeight.w900),
-                ),
-                Text(
-                  'Kodun: $code | Arkadasina gonder, odulunu al.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                Text('ARKADAŞ DAVETİ', style: Hk.title(17)),
+                const SizedBox(height: 2),
+                Text.rich(
+                  TextSpan(
+                    style: Hk.body(12.5),
+                    children: [
+                      const TextSpan(text: 'Kodun  '),
+                      TextSpan(
+                        text: code,
+                        style: Hk.number(13.5, color: Hk.cyan),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          FilledButton.tonal(
-            onPressed: claimed ? null : onClaim,
-            child: Text(claimed ? 'Alindi' : 'Odul'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DockAction extends StatelessWidget {
-  const _DockAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: const Color(0xff0b2926).withValues(alpha: 0.92),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0x5519f5a8)),
-              ),
-              child: Icon(icon, color: const Color(0xffb7fff0)),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class PremiumLobbyHeader extends StatelessWidget {
-  const PremiumLobbyHeader({
-    super.key,
-    required this.playerName,
-    required this.coins,
-    required this.premium,
-    required this.unlockedLevelIndex,
-    required this.onAccount,
-  });
-
-  final String playerName;
-  final int coins;
-  final bool premium;
-  final int unlockedLevelIndex;
-  final VoidCallback onAccount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff102b2b), Color(0xff2d1a08), Color(0xff111827)],
-        ),
-        border: Border.all(
-          color: const Color(0xffffd166).withValues(alpha: 0.30),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff8a2a).withValues(alpha: 0.18),
-            blurRadius: 28,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const RadialGradient(
-                    colors: [
-                      Color(0xfffff1a8),
-                      Color(0xffff8a2a),
-                      Color(0xff8a3710),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xffff8a2a).withValues(alpha: 0.38),
-                      blurRadius: 24,
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.key, color: Colors.black87, size: 34),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hoop Keys',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w900),
-                    ),
-                    Text(
-                      playerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: 'Hesap',
-                onPressed: onAccount,
-                icon: const Icon(Icons.person),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.flag,
-                  label: 'Bolum',
-                  value: '${unlockedLevelIndex + 1}/100',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.monetization_on,
-                  label: premium ? 'P Coin' : 'Coin',
-                  value: '$coins',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _LobbyStat(
-                  icon: Icons.workspace_premium,
-                  label: 'Mod',
-                  value: premium ? 'Premium' : 'Standart',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LobbyStat extends StatelessWidget {
-  const _LobbyStat({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: const Color(0xffffd166), size: 18),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 10),
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w900),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class MenuHeroCard extends StatelessWidget {
-  const MenuHeroCard({
-    super.key,
-    required this.unlockedLevelIndex,
-    required this.onPlay,
-    required this.onArena,
-  });
-
-  final int unlockedLevelIndex;
-  final VoidCallback onPlay;
-  final VoidCallback onArena;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 190),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff17413d), Color(0xff7a3510), Color(0xff101923)],
-        ),
-        border: Border.all(
-          color: const Color(0xffffd166).withValues(alpha: 0.35),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffff8a2a).withValues(alpha: 0.16),
-            blurRadius: 30,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.sports_basketball,
-                size: 64,
-                color: Color(0xffff8a2a),
-              ),
-              const Spacer(),
-              Chip(
-                avatar: const Icon(Icons.bolt, size: 16),
-                label: const Text('Kaldigin yer'),
-                backgroundColor: const Color(
-                  0xffffd166,
-                ).withValues(alpha: 0.18),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            'Sek, hizlan, fileyi bul.',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Kaldigin bolumden basla. Bonuslari topla, engelleri kullan, potaya temiz gir.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 8),
-          Chip(
-            avatar: const Icon(Icons.flag, size: 16),
-            label: Text(
-              'Devam: Bolum ${unlockedLevelIndex + 1} - ${GameLevel.samples[unlockedLevelIndex].name}',
-            ),
-            backgroundColor: const Color(0xff19f5a8).withValues(alpha: 0.16),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onPlay,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Devam Et'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              IconButton.filledTonal(
-                tooltip: 'Arena',
-                onPressed: onArena,
-                icon: const Icon(Icons.groups),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class LevelProgressStrip extends StatelessWidget {
-  const LevelProgressStrip({super.key, required this.unlockedLevelIndex});
-
-  final int unlockedLevelIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = GameLevel.samples.length;
-    final progress = (unlockedLevelIndex + 1) / total;
-    final start = math.max(0, unlockedLevelIndex - 5);
-    final end = math.min(total, start + 12);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff161b22),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.route, color: Color(0xff19f5a8)),
-              const SizedBox(width: 8),
-              Text(
-                'Bolum ilerlemesi',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const Spacer(),
-              Text(
-                '${unlockedLevelIndex + 1}/$total',
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 9,
-              backgroundColor: const Color(0xff2d3748),
-              color: const Color(0xff19f5a8),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 96,
+            child: HkGhostButton(
+              label: claimed ? 'ALINDI' : 'ÖDÜL',
+              icon: claimed ? Icons.check_rounded : Icons.card_giftcard_rounded,
+              color: claimed ? Hk.textMuted : Hk.gold,
+              height: 42,
+              onPressed: claimed ? null : onClaim,
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (var i = start; i < end; i++)
-                _ProgressDot(index: i, unlockedLevelIndex: unlockedLevelIndex),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Gecilen bolumler yesil, kaldigin bolum sari gosterilir.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: Colors.white60),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _ProgressDot extends StatelessWidget {
-  const _ProgressDot({required this.index, required this.unlockedLevelIndex});
-
-  final int index;
-  final int unlockedLevelIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    final completed = index < unlockedLevelIndex;
-    final current = index == unlockedLevelIndex;
-    final locked = index > unlockedLevelIndex;
-    final color =
-        completed
-            ? const Color(0xff19f5a8)
-            : current
-            ? const Color(0xffffd166)
-            : const Color(0xff2d3748);
-    return Container(
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: locked ? 0.42 : 0.92),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: current ? Colors.white : Colors.white.withValues(alpha: 0.10),
-        ),
-        boxShadow:
-            completed
-                ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.22),
-                    blurRadius: 12,
-                  ),
-                ]
-                : null,
-      ),
-      child: Icon(
-        completed
-            ? Icons.check
-            : current
-            ? Icons.play_arrow
-            : Icons.lock,
-        size: 17,
-        color: completed || current ? Colors.black : Colors.white54,
-      ),
-    );
-  }
-}
-
-class MenuCard extends StatelessWidget {
-  const MenuCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = switch (icon) {
-      Icons.leaderboard => const Color(0xffffd166),
-      Icons.storefront => const Color(0xff19f5a8),
-      Icons.school => const Color(0xff7dd3fc),
-      Icons.groups => const Color(0xffff8a2a),
-      _ => const Color(0xffffd166),
-    };
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              accent.withValues(alpha: 0.20),
-              const Color(0xff161b22),
-              const Color(0xff0f1724),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: accent.withValues(alpha: 0.30)),
-          boxShadow: [
-            BoxShadow(color: accent.withValues(alpha: 0.10), blurRadius: 18),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: accent, size: 32),
-            const Spacer(),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              maxLines: 2,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -3184,6 +2608,9 @@ class PlayScreen extends StatefulWidget {
     required this.backend,
     required this.playerName,
     required this.coins,
+    required this.lives,
+    required this.nextLifeIn,
+    required this.refillPrice,
     required this.routeJokers,
     required this.breakerJokers,
     required this.keyJokers,
@@ -3198,12 +2625,21 @@ class PlayScreen extends StatefulWidget {
     required this.onRunFailed,
     required this.onCoinsEarned,
     required this.onSpendJoker,
+    required this.onRefillLives,
+    required this.onOutOfLives,
+    required this.onAdForLife,
+    required this.onAdForDoubleReward,
+    required this.onAdForJoker,
+    required this.onOpenStore,
     required this.onBack,
   });
 
   final GameBackend backend;
   final String playerName;
   final int coins;
+  final int lives;
+  final Duration? nextLifeIn;
+  final int refillPrice;
   final int routeJokers;
   final int breakerJokers;
   final int keyJokers;
@@ -3218,6 +2654,12 @@ class PlayScreen extends StatefulWidget {
   final Future<void> Function(GameLevel level, GameRun run) onRunFailed;
   final Future<void> Function(int coins) onCoinsEarned;
   final Future<bool> Function(PowerUpKind kind) onSpendJoker;
+  final Future<bool> Function() onRefillLives;
+  final VoidCallback onOutOfLives;
+  final Future<bool> Function() onAdForLife;
+  final Future<bool> Function(int coins) onAdForDoubleReward;
+  final Future<bool> Function(PowerUpKind kind) onAdForJoker;
+  final VoidCallback onOpenStore;
   final VoidCallback onBack;
 
   @override
@@ -3230,11 +2672,17 @@ class _PlayScreenState extends State<PlayScreen>
   late GameLevel _level;
   late GameRun _run;
   GameRun? _completedRun;
+  bool _showFail = false;
   Duration _lastTick = Duration.zero;
   bool _scoreSubmitted = false;
   bool _failSubmitted = false;
   bool _showTutorial = false;
   bool _tutorialChecked = false;
+  // Bumped on every (re)load so delayed callbacks of an old run do nothing.
+  int _runToken = 0;
+  // A sheet or dialog is open over the court: the run waits.
+  bool _paused = false;
+  bool _advancing = false;
 
   @override
   void initState() {
@@ -3247,7 +2695,8 @@ class _PlayScreenState extends State<PlayScreen>
   @override
   void didUpdateWidget(covariant PlayScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedLevelIndex != widget.selectedLevelIndex) {
+    if (oldWidget.selectedLevelIndex != widget.selectedLevelIndex &&
+        widget.selectedLevelIndex != _level.index) {
       _loadLevel(widget.selectedLevelIndex);
       _maybeShowTutorial();
     }
@@ -3264,9 +2713,11 @@ class _PlayScreenState extends State<PlayScreen>
     _level = GameLevel.samples[safeIndex];
     _run = GameRun(level: _level);
     _completedRun = null;
+    _showFail = false;
     _lastTick = Duration.zero;
     _scoreSubmitted = false;
     _failSubmitted = false;
+    _runToken++;
   }
 
   Future<void> _maybeShowTutorial() async {
@@ -3292,77 +2743,209 @@ class _PlayScreenState extends State<PlayScreen>
     final dt =
         (elapsed - _lastTick).inMicroseconds / Duration.microsecondsPerSecond;
     _lastTick = elapsed;
-    if (!mounted) return;
+    if (!mounted || _paused) return;
     final changed = _run.step(dt.clamp(0, 0.033).toDouble());
+    _playEvents();
     if (_run.won && !_scoreSubmitted) {
       _scoreSubmitted = true;
-      HapticFeedback.heavyImpact();
-      SystemSound.play(SystemSoundType.click);
       unawaited(_finishLevel());
     }
     if (_run.failed && !_failSubmitted) {
       _failSubmitted = true;
-      unawaited(widget.onRunFailed(_level, _run));
+      unawaited(_handleFail());
     }
     if (changed) setState(() {});
+  }
+
+  void _playEvents() {
+    for (final event in _run.takeEvents()) {
+      GameSound.instance.play(event);
+    }
   }
 
   Future<void> _finishLevel() async {
     final finishedLevel = _level;
     final finishedRun = _run;
-    unawaited(
-      _persistLevelFinish(
-        finishedLevel,
-        finishedRun,
-      ).timeout(const Duration(seconds: 4), onTimeout: () {}),
-    );
-    if (!mounted) return;
+    final token = _runToken;
+    unawaited(_persistLevelFinish(finishedLevel, finishedRun));
+    // Let the swish, the net and the popup play before the card comes in.
+    await Future<void>.delayed(const Duration(milliseconds: 950));
+    if (!mounted || token != _runToken) return;
     setState(() => _completedRun = finishedRun);
-    await Future<void>.delayed(const Duration(milliseconds: 2450));
-    if (!mounted) return;
-    final next = finishedLevel.index + 1;
-    if (next < GameLevel.samples.length) {
-      widget.onLevelSelected(next);
-      setState(() => _loadLevel(next));
-    }
+  }
+
+  Future<void> _handleFail() async {
+    final token = _runToken;
+    unawaited(widget.onRunFailed(_level, _run));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted || token != _runToken) return;
+    setState(() => _showFail = true);
   }
 
   Future<void> _persistLevelFinish(GameLevel level, GameRun run) async {
+    // Local progress and rewards first; none of it may wait on the network.
     try {
-      await widget.backend.submitScore(
-        name: widget.playerName,
-        score: run.score,
-        level: level.name,
-        levelIndex: level.index,
-        moves: run.moves,
-        durationMs: run.elapsed.inMilliseconds,
-      );
       await widget.onLevelCompleted(level.index);
-      await widget.onCoinsEarned(
-        45 + level.index * 7 + run.collectedCoins * 18,
-      );
+    } catch (_) {}
+    try {
+      await widget.onCoinsEarned(levelCoinReward(run));
+    } catch (_) {}
+    try {
       await widget.onRunCompleted(level, run);
-    } catch (_) {
-      // Gameplay must keep flowing even if network/local persistence is slow.
+    } catch (_) {}
+    unawaited(
+      widget.backend
+          .submitScore(
+            name: widget.playerName,
+            score: run.score,
+            level: level.name,
+            levelIndex: level.index,
+            moves: run.moves,
+            durationMs: run.elapsed.inMilliseconds,
+          )
+          .timeout(const Duration(seconds: 8))
+          .catchError((Object _) {}),
+    );
+  }
+
+  void _restart() {
+    if (widget.lives <= 0 && (_run.failed || _showFail)) {
+      widget.onOutOfLives();
+      return;
     }
+    setState(() => _loadLevel(_level.index));
+  }
+
+  Future<void> _nextLevel() async {
+    if (_advancing) return;
+    final next = _level.index + 1;
+    if (next >= GameLevel.samples.length) {
+      widget.onBack();
+      return;
+    }
+    _advancing = true;
+    try {
+      // Natural break between levels: the only place an interstitial may
+      // appear, and only under the caps in HkAds.
+      await HkAds.instance.maybeShowInterstitial(levelIndex: _level.index);
+    } finally {
+      _advancing = false;
+    }
+    if (!mounted) return;
+    setState(() => _loadLevel(next));
+    widget.onLevelSelected(next);
+  }
+
+  Future<void> _offerJoker(PowerUpKind kind) async {
+    if (_run.won || _run.failed) return;
+    final name = switch (kind) {
+      PowerUpKind.route => 'ROTA',
+      PowerUpKind.breaker => 'KIRICI',
+      PowerUpKind.key => 'ANAHTAR',
+    };
+    setState(() => _paused = true);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xff0a1020),
+      showDragHandle: true,
+      builder:
+          (context) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  final ready = HkAds.instance.rewardedReady;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '$name JOKERİN KALMADI',
+                        textAlign: TextAlign.center,
+                        style: Hk.headline(28, italic: true),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        ready
+                            ? 'Kısa bir reklam izle, 1 tane hemen gelsin. Ya da marketten 3\'lü paket al.'
+                            : 'Marketten 3\'lü paket alabilirsin.',
+                        textAlign: TextAlign.center,
+                        style: Hk.body(14),
+                      ),
+                      const SizedBox(height: 18),
+                      if (ready) ...[
+                        HkPrimaryButton(
+                          label: 'REKLAM İZLE · +1',
+                          icon: Icons.ondemand_video_rounded,
+                          height: 56,
+                          onPressed: () => Navigator.of(context).pop('ad'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      HkGhostButton(
+                        label: 'MARKETE GİT',
+                        icon: Icons.storefront_rounded,
+                        onPressed: () => Navigator.of(context).pop('store'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+    );
+    if (!mounted) return;
+    if (choice == 'ad') {
+      final got = await widget.onAdForJoker(kind);
+      if (got && mounted) await _useJoker(kind);
+    } else if (choice == 'store') {
+      widget.onOpenStore();
+    }
+    if (mounted) setState(() => _paused = false);
+  }
+
+  Future<void> _refillAndRetry() async {
+    if (!await widget.onRefillLives()) return;
+    if (!mounted) return;
+    setState(() => _loadLevel(_level.index));
+  }
+
+  Future<void> _useJoker(PowerUpKind kind) async {
+    if (_run.won || _run.failed) return;
+    if (!await widget.onSpendJoker(kind)) return;
+    if (!mounted || _run.won || _run.failed) return;
+    setState(() {
+      switch (kind) {
+        case PowerUpKind.route:
+          _run.addControlJoker();
+        case PowerUpKind.breaker:
+          _run.addBreakerJoker();
+        case PowerUpKind.key:
+          _run.openGateJoker();
+      }
+    });
+    _playEvents();
   }
 
   @override
   Widget build(BuildContext context) {
     final status =
         _run.won
-            ? (_run.perfectShot ? 'Mukemmel basket!' : 'Basket!')
+            ? (_run.swish ? 'Temiz atış!' : 'Basket!')
             : _run.failed
             ? 'Tekrar dene'
             : !_run.launched
-            ? 'Surukle ve birak'
+            ? 'Sürükle ve bırak'
             : _run.remainingNudges == 0
             ? 'Kontrol bitti'
             : _level.hint;
     final hudStatus =
-        '$status  | Anahtar ${_run.availableKeys}/${_run.totalKeys}  | Bonus ${_run.collectedCoins}/${_run.totalBonusCoins}';
-    return Container(
-      color: const Color(0xff0a0f16),
+        _run.totalKeys > 0
+            ? '$status  ·  Anahtar ${_run.availableKeys}/${_run.totalKeys}  ·  Bonus ${_run.collectedCoins}/${_run.totalBonusCoins}'
+            : '$status  ·  Bonus ${_run.collectedCoins}/${_run.totalBonusCoins}';
+    final runOver = _run.won || _run.failed;
+    return HkArenaBackdrop(
       child: Stack(
         children: [
           SafeArea(
@@ -3403,8 +2986,7 @@ class _PlayScreenState extends State<PlayScreen>
                             run: _run,
                             coins: widget.coins,
                             premium: widget.premium,
-                            onRestart:
-                                () => setState(() => _loadLevel(_level.index)),
+                            onRestart: _restart,
                             onLevels: _showLevelSheet,
                             onBack: widget.onBack,
                           ),
@@ -3412,24 +2994,28 @@ class _PlayScreenState extends State<PlayScreen>
                         Expanded(
                           child: Padding(
                             padding: boardPadding,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: GameBoard(
-                                run: _run,
-                                skin: widget.activeSkin,
-                                courtTheme: widget.activeCourtTheme,
-                                onNudge:
-                                    (force) =>
-                                        setState(() => _run.nudge(force)),
-                                onAim:
-                                    (force) => setState(() => _run.aim(force)),
-                                onShoot:
-                                    (force) =>
-                                        setState(() => _run.shoot(force)),
-                                onRestart:
-                                    () => setState(
-                                      () => _loadLevel(_level.index),
-                                    ),
+                            child: _PortraitCourt(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: GameBoard(
+                                  run: _run,
+                                  skin: widget.activeSkin,
+                                  courtTheme: widget.activeCourtTheme,
+                                  onNudge: (force) {
+                                    setState(() => _run.nudge(force));
+                                    _playEvents();
+                                  },
+                                  onAim:
+                                      (force) =>
+                                          setState(() => _run.aim(force)),
+                                  onShoot: (force) {
+                                    setState(() => _run.shoot(force));
+                                    _playEvents();
+                                  },
+                                  onRestart: () {
+                                    if (_showFail) _restart();
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -3442,28 +3028,14 @@ class _PlayScreenState extends State<PlayScreen>
                             10,
                           ),
                           child: MobileJokerDock(
+                            enabled: !runOver,
+                            onEmpty: _offerJoker,
                             routeCount: widget.routeJokers,
                             breakerCount: widget.breakerJokers,
                             keyCount: widget.keyJokers,
-                            onExtraControl: () async {
-                              if (await widget.onSpendJoker(
-                                PowerUpKind.route,
-                              )) {
-                                setState(() => _run.addControlJoker());
-                              }
-                            },
-                            onExtraTime: () async {
-                              if (await widget.onSpendJoker(
-                                PowerUpKind.breaker,
-                              )) {
-                                setState(() => _run.addBreakerJoker());
-                              }
-                            },
-                            onExtraKey: () async {
-                              if (await widget.onSpendJoker(PowerUpKind.key)) {
-                                setState(() => _run.openGateJoker());
-                              }
-                            },
+                            onExtraControl: () => _useJoker(PowerUpKind.route),
+                            onExtraTime: () => _useJoker(PowerUpKind.breaker),
+                            onExtraKey: () => _useJoker(PowerUpKind.key),
                           ),
                         ),
                       ],
@@ -3479,9 +3051,34 @@ class _PlayScreenState extends State<PlayScreen>
             ),
           if (_completedRun != null)
             Positioned.fill(
-              child: LevelRewardOverlay(
+              child: LevelResultOverlay(
+                key: ValueKey('result$_runToken'),
                 run: _completedRun!,
                 premium: widget.premium,
+                onDoubleReward:
+                    () => widget.onAdForDoubleReward(
+                      levelCoinReward(_completedRun!),
+                    ),
+                isLastLevel: _level.index >= GameLevel.samples.length - 1,
+                onNext: _nextLevel,
+                onRetry: () => setState(() => _loadLevel(_level.index)),
+                onMenu: widget.onBack,
+              ),
+            ),
+          if (_showFail && _completedRun == null)
+            Positioned.fill(
+              child: RunFailedOverlay(
+                key: ValueKey('fail$_runToken'),
+                run: _run,
+                lives: widget.lives,
+                nextLifeIn: widget.nextLifeIn,
+                coins: widget.coins,
+                refillPrice: widget.refillPrice,
+                onRetry: _restart,
+                onRefill: _refillAndRetry,
+                onWatchAd: widget.onAdForLife,
+                onLevels: _showLevelSheet,
+                onMenu: widget.onBack,
               ),
             ),
         ],
@@ -3489,25 +3086,52 @@ class _PlayScreenState extends State<PlayScreen>
     );
   }
 
-  void _showLevelSheet() {
-    showModalBottomSheet<void>(
+  Future<void> _showLevelSheet() async {
+    setState(() => _paused = true);
+    await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xff0d1117),
+      backgroundColor: const Color(0xff0a1020),
       showDragHandle: true,
+      isScrollControlled: true,
       builder:
-          (context) => Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: LevelSelector(
-              selectedIndex: _level.index,
-              unlockedIndex: widget.unlockedLevelIndex,
-              onSelected: (index) {
-                if (index > widget.unlockedLevelIndex) return;
-                Navigator.of(context).pop();
-                widget.onLevelSelected(index);
-                setState(() => _loadLevel(index));
-              },
-            ),
+          (context) => LevelSelectSheet(
+            selectedIndex: _level.index,
+            unlockedIndex: widget.unlockedLevelIndex,
+            onSelected: (index) {
+              if (index > widget.unlockedLevelIndex) return;
+              Navigator.of(context).pop();
+              setState(() => _loadLevel(index));
+              widget.onLevelSelected(index);
+            },
           ),
+    );
+    if (mounted) setState(() => _paused = false);
+  }
+}
+
+/// Keeps the court at most 0.78 wide per unit of height, centred, so levels
+/// laid out for portrait are not stretched on wide or rotated screens.
+class _PortraitCourt extends StatelessWidget {
+  const _PortraitCourt({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(
+          constraints.maxWidth,
+          constraints.maxHeight * 0.78,
+        );
+        return Center(
+          child: SizedBox(
+            width: width,
+            height: constraints.maxHeight,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }
@@ -3526,7 +3150,7 @@ enum BallSkin {
   String get title => switch (this) {
     BallSkin.classic => 'Klasik',
     BallSkin.neon => 'Neon',
-    BallSkin.gold => 'Altin',
+    BallSkin.gold => 'Altın',
     BallSkin.ice => 'Buz',
     BallSkin.galaxy => 'Galaksi',
   };
@@ -3540,10 +3164,10 @@ enum BallSkin {
   };
 
   Color get base => switch (this) {
-    BallSkin.classic => const Color(0xffff8a2a),
-    BallSkin.neon => const Color(0xff19f5a8),
-    BallSkin.gold => const Color(0xffffd166),
-    BallSkin.ice => const Color(0xff7dd3fc),
+    BallSkin.classic => const Color(0xffff7a1a),
+    BallSkin.neon => const Color(0xff3be3ff),
+    BallSkin.gold => const Color(0xffffc94d),
+    BallSkin.ice => const Color(0xff7cc4ff),
     BallSkin.galaxy => const Color(0xff8b5cf6),
   };
 
@@ -3592,7 +3216,7 @@ enum CourtTheme {
   String get title => switch (this) {
     CourtTheme.classic => 'Klasik Parke',
     CourtTheme.neonNight => 'Neon Gece',
-    CourtTheme.street => 'Sokak Sahasi',
+    CourtTheme.street => 'Sokak Sahası',
     CourtTheme.proArena => 'Pro Arena',
   };
 
@@ -3619,23 +3243,23 @@ enum CourtTheme {
 
   Color get bottom => switch (this) {
     CourtTheme.classic => const Color(0xff5b3217),
-    CourtTheme.neonNight => const Color(0xff111827),
+    CourtTheme.neonNight => const Color(0xff0b1120),
     CourtTheme.street => const Color(0xff1f2937),
-    CourtTheme.proArena => const Color(0xff111827),
+    CourtTheme.proArena => const Color(0xff0b1120),
   };
 
   Color get line => switch (this) {
     CourtTheme.classic => const Color(0xfffff1c7),
     CourtTheme.neonNight => const Color(0xff67e8f9),
     CourtTheme.street => const Color(0xffe2e8f0),
-    CourtTheme.proArena => const Color(0xffffd166),
+    CourtTheme.proArena => const Color(0xffffc94d),
   };
 
   Color get accent => switch (this) {
-    CourtTheme.classic => const Color(0xffffd166),
-    CourtTheme.neonNight => const Color(0xff19f5a8),
-    CourtTheme.street => const Color(0xffff8a2a),
-    CourtTheme.proArena => const Color(0xffffd166),
+    CourtTheme.classic => const Color(0xffffc94d),
+    CourtTheme.neonNight => const Color(0xff3be3ff),
+    CourtTheme.street => const Color(0xffff7a1a),
+    CourtTheme.proArena => const Color(0xffffc94d),
   };
 
   static CourtTheme fromId(String? id) => CourtTheme.values.firstWhere(
@@ -3664,7 +3288,7 @@ class DailyQuest {
 
   static const items = [
     DailyQuest(
-      title: '3 bolum bitir',
+      title: '3 bölüm bitir',
       target: 3,
       rewardCoins: 90,
       icon: Icons.flag,
@@ -3676,7 +3300,7 @@ class DailyQuest {
       icon: Icons.monetization_on,
     ),
     DailyQuest(
-      title: '6 yildiz kazan',
+      title: '6 yıldız kazan',
       target: 6,
       rewardCoins: 150,
       icon: Icons.star,
@@ -3703,7 +3327,7 @@ class DailyReward {
     final parts = <String>[];
     if (coins > 0) parts.add('$coins coin');
     if (routeJokers > 0) parts.add('$routeJokers rota');
-    if (breakerJokers > 0) parts.add('$breakerJokers kirici');
+    if (breakerJokers > 0) parts.add('$breakerJokers kırıcı');
     if (keyJokers > 0) parts.add('$keyJokers anahtar');
     return parts.join(' + ');
   }
@@ -3714,14 +3338,14 @@ class DailyReward {
   }
 
   static const rewards = [
-    DailyReward(title: 'Gun 1', coins: 55),
-    DailyReward(title: 'Gun 2', coins: 70, routeJokers: 1),
-    DailyReward(title: 'Gun 3', coins: 80, keyJokers: 1),
-    DailyReward(title: 'Gun 4', coins: 95, breakerJokers: 1),
-    DailyReward(title: 'Gun 5', coins: 120),
-    DailyReward(title: 'Gun 6', coins: 140, routeJokers: 1, keyJokers: 1),
+    DailyReward(title: 'Gün 1', coins: 55),
+    DailyReward(title: 'Gün 2', coins: 70, routeJokers: 1),
+    DailyReward(title: 'Gün 3', coins: 80, keyJokers: 1),
+    DailyReward(title: 'Gün 4', coins: 95, breakerJokers: 1),
+    DailyReward(title: 'Gün 5', coins: 120),
+    DailyReward(title: 'Gün 6', coins: 140, routeJokers: 1, keyJokers: 1),
     DailyReward(
-      title: 'Buyuk Gun',
+      title: 'Büyük Gün',
       coins: 180,
       routeJokers: 1,
       breakerJokers: 1,
@@ -3744,7 +3368,7 @@ class SeasonReward {
   final int keyJokers;
 
   String get summary =>
-      '$coins coin + $routeJokers rota + $breakerJokers kirici + $keyJokers anahtar';
+      '$coins coin + $routeJokers rota + $breakerJokers kırıcı + $keyJokers anahtar';
 
   static String currentKey([DateTime? now]) {
     final date = now ?? DateTime.now();
@@ -3799,14 +3423,14 @@ class AchievementRule {
 
   static const items = [
     AchievementRule(
-      title: 'Ilk Seri',
+      title: 'İlk Seri',
       icon: Icons.bolt,
-      description: '5 bolum bitir.',
+      description: '5 bölüm bitir.',
     ),
     AchievementRule(
-      title: 'Yildiz Avcisi',
+      title: 'Yıldız Avcısı',
       icon: Icons.star,
-      description: '30 toplam yildiz kazan.',
+      description: '30 toplam yıldız kazan.',
     ),
     AchievementRule(
       title: 'Usta Seri',
@@ -3816,12 +3440,12 @@ class AchievementRule {
     AchievementRule(
       title: 'Koleksiyoncu',
       icon: Icons.palette,
-      description: '3 kozmetik ac.',
+      description: '3 kozmetik aç.',
     ),
     AchievementRule(
-      title: 'Temiz Atis',
+      title: 'Temiz Atış',
       icon: Icons.sports_basketball,
-      description: 'Mukemmel basket at.',
+      description: 'Mükemmel basket at.',
     ),
   ];
 
@@ -3874,7 +3498,7 @@ class ChestReward {
   static const maxChests = 20;
 
   String get summary =>
-      '$coins coin + $skinShards parca + $routeJokers/$breakerJokers/$keyJokers joker';
+      '$coins coin + $skinShards parça + $routeJokers/$breakerJokers/$keyJokers joker';
 
   static ChestReward forIndex(int index) {
     final tier = index ~/ 4;
@@ -3920,20 +3544,20 @@ class LiveEvent {
     final day = (date ?? DateTime.now()).weekday;
     return switch (day) {
       DateTime.saturday || DateTime.sunday => const LiveEvent(
-        title: 'Hafta Sonu Turnuvasi',
-        body: 'Haftalik siralamada skor kas, final sandiklari daha degerli.',
+        title: 'Hafta Sonu Turnuvası',
+        body: 'Haftalık sıralamada skor kas, final sandıkları daha değerli.',
         multiplierLabel: 'Turnuva',
         icon: Icons.emoji_events,
       ),
       DateTime.wednesday => const LiveEvent(
-        title: 'Cift Parca Gunu',
-        body: '5 bolumluk sandiklardan skin parcasi toplamaya odaklan.',
-        multiplierLabel: 'Parca',
+        title: 'Çift Parça Günü',
+        body: '5 bölümlük sandıklardan skin parçası toplamaya odaklan.',
+        multiplierLabel: 'Parça',
         icon: Icons.auto_awesome,
       ),
       _ => const LiveEvent(
-        title: 'Gunluk Seri',
-        body: 'Canini koru, 3 yildizli bolumlerde ekstra tempo yakala.',
+        title: 'Günlük Seri',
+        body: 'Canını koru, 3 yıldızlı bölümlerde ekstra tempo yakala.',
         multiplierLabel: 'Seri',
         icon: Icons.local_fire_department,
       ),
@@ -3975,17 +3599,17 @@ class PlayerLeague {
       icon: Icons.military_tech,
     ),
     PlayerLeague(
-      name: 'Gumus',
+      name: 'Gümüş',
       floor: 550,
       ceiling: 1400,
       color: Color(0xffcbd5e1),
       icon: Icons.shield,
     ),
     PlayerLeague(
-      name: 'Altin',
+      name: 'Altın',
       floor: 1400,
       ceiling: 2800,
-      color: Color(0xffffd166),
+      color: Color(0xffffc94d),
       icon: Icons.workspace_premium,
     ),
     PlayerLeague(
@@ -4005,6 +3629,7 @@ class PlayerLeague {
   ];
 }
 
+/// First-run guide: the three things a player needs, in the game's look.
 class GameTutorialOverlay extends StatelessWidget {
   const GameTutorialOverlay({super.key, required this.onClose});
 
@@ -4012,172 +3637,137 @@ class GameTutorialOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.68),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Center(
-            child: Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.all(16),
+    return _OverlayScrim(
+      progress: 1,
+      child: HkPanel(
+        accent: Hk.orange,
+        glow: true,
+        radius: 26,
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'İLK ATIŞ',
+              textAlign: TextAlign.center,
+              style: Hk.caps(12, color: Hk.orange),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'TOPU AT, POTAYA İNDİR',
+              textAlign: TextAlign.center,
+              style: Hk.headline(34, italic: true, spacing: 0.8),
+            ),
+            const SizedBox(height: 18),
+            const _TutorialStep(
+              number: 1,
+              icon: Icons.swipe_down_alt_rounded,
+              color: Hk.orange,
+              title: 'SÜRÜKLE VE BIRAK',
+              body:
+                  'Topu çek. Beyaz noktalar uçuşun başını, halka atışın gücünü gösterir.',
+            ),
+            const _TutorialStep(
+              number: 2,
+              icon: Icons.touch_app_rounded,
+              color: Hk.cyan,
+              title: 'HAVADA YÖN VER',
+              body:
+                  'Uçan topu kısa bir sürüklemeyle düzelt. Her dokunuş 1 kontrol hakkı harcar.',
+            ),
+            const _TutorialStep(
+              number: 3,
+              icon: Icons.sports_basketball_rounded,
+              color: Hk.gold,
+              title: 'POTAYA İNDİR',
+              body:
+                  'Çemberin içinden geçen top sayılır. Çembere değmeden girerse SWISH!',
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xff101923),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xff19f5a8).withValues(alpha: 0.45),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.38),
-                    blurRadius: 28,
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(14),
+                color: Hk.gold.withValues(alpha: 0.08),
+                border: Border.all(color: Hk.gold.withValues(alpha: 0.25)),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.key, color: Color(0xffffd166), size: 32),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Ilk atis rehberi',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Kirmizi kapilar topu durdurur. Top once altin anahtari alir, sonra kapiya carparsa kapi kalici acilir.',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 14),
-                  const GateTutorialDemo(),
-                  const SizedBox(height: 14),
-                  const TutorialLine(
-                    icon: Icons.swipe,
-                    text:
-                        'Topu surukle ve birak: atisin yonunu sen belirlersin.',
-                  ),
-                  const TutorialLine(
-                    icon: Icons.key,
-                    text:
-                        'Anahtar topun ustunde durur; elle degil, topla alininca kapilari acar.',
-                  ),
-                  const TutorialLine(
-                    icon: Icons.sports_basketball,
-                    text:
-                        'Amac potaya girmek; bonus coinler daha yuksek skor verir.',
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: onClose,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Anladim, basla'),
+                  const Icon(Icons.key_rounded, size: 18, color: Hk.gold),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'İleride: altın anahtarı topla, kırmızı kilitli kapılar açılır.',
+                      style: Hk.body(13),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 18),
+            HkPrimaryButton(label: 'BAŞLA', height: 58, onPressed: onClose),
+          ],
         ),
       ),
     );
   }
 }
 
-class GateTutorialDemo extends StatelessWidget {
-  const GateTutorialDemo({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff0d1117),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: const Row(
-        children: [
-          Expanded(
-            child: _GateStateBox(
-              label: 'Anahtar',
-              color: Color(0xffffd166),
-              icon: Icons.key,
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.sports_basketball, color: Color(0xffffd166)),
-          ),
-          Expanded(
-            child: _GateStateBox(
-              label: 'Acik',
-              color: Color(0xff19f5a8),
-              icon: Icons.lock_open,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GateStateBox extends StatelessWidget {
-  const _GateStateBox({
-    required this.label,
-    required this.color,
+class _TutorialStep extends StatelessWidget {
+  const _TutorialStep({
+    required this.number,
     required this.icon,
+    required this.color,
+    required this.title,
+    required this.body,
   });
 
-  final String label;
+  final int number;
+  final IconData icon;
   final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 74,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(height: 6),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w900)),
-        ],
-      ),
-    );
-  }
-}
-
-class TutorialLine extends StatelessWidget {
-  const TutorialLine({super.key, required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
+  final String title;
+  final String body;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xff19f5a8), size: 20),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              HkIconTile(icon: icon, color: color, size: 46),
+              Positioned(
+                right: -5,
+                top: -5,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Hk.bg1, width: 2),
+                  ),
+                  child: Text('$number', style: Hk.number(11, color: Hk.bg0)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Hk.title(17)),
+                const SizedBox(height: 3),
+                Text(body, style: Hk.body(13.5)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -4200,32 +3790,46 @@ class LeaderboardScreen extends StatefulWidget {
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
   LeaderboardPeriod _period = LeaderboardPeriod.daily;
+  // One stream per period: building a new Firestore query on every rebuild
+  // re-subscribed constantly and flashed placeholder rows while it loaded.
+  final Map<LeaderboardPeriod, Stream<List<LeaderboardEntry>>> _streams = {};
+
+  Stream<List<LeaderboardEntry>> _streamFor(LeaderboardPeriod period) =>
+      _streams.putIfAbsent(
+        period,
+        () => widget.backend.watchLeaderboard(period: period),
+      );
 
   @override
   Widget build(BuildContext context) {
+    final demo = !widget.backend.ready;
     return Column(
       children: [
         GameHeader(
-          title: 'Siralama',
-          subtitle: '${_period.label} genel liderleri ve toplam skor yarisi.',
+          title: 'Sıralama',
+          subtitle:
+              demo
+                  ? 'Çevrimdışı: örnek tablo gösteriliyor.'
+                  : '${_period.label} liderleri ve toplam skor yarışı.',
           actions: [
             IconButton(
               tooltip: 'Geri',
               onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
           ],
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: SegmentedButton<LeaderboardPeriod>(
+            showSelectedIcon: false,
             segments:
                 LeaderboardPeriod.values
                     .map(
                       (period) => ButtonSegment(
                         value: period,
                         label: Text(period.label),
-                        icon: Icon(period.icon),
+                        icon: Icon(period.icon, size: 18),
                       ),
                     )
                     .toList(),
@@ -4236,14 +3840,34 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         ),
         Expanded(
           child: StreamBuilder<List<LeaderboardEntry>>(
-            stream: widget.backend.watchLeaderboard(period: _period),
+            stream: _streamFor(_period),
             builder: (context, snapshot) {
-              final entries = snapshot.data ?? LeaderboardEntry.demoGlobal();
+              if (snapshot.hasError) {
+                return const EmptyPanel(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Sıralama yüklenemedi',
+                  body:
+                      'Bağlantını kontrol et; tablo geri gelince burada görünür.',
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Hk.orange,
+                    ),
+                  ),
+                );
+              }
+              final entries = snapshot.data!;
               if (entries.isEmpty) {
                 return const EmptyPanel(
                   icon: Icons.emoji_events_outlined,
                   title: 'Henüz skor yok',
-                  body: 'Bu periyotta ilk bitiren oyuncu zirveye yazilir.',
+                  body: 'Bu dönemde ilk bitiren oyuncu zirveye yazılır.',
                 );
               }
               final topEntries = entries.take(3).toList();
@@ -4284,24 +3908,15 @@ class TournamentBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weekly = period == LeaderboardPeriod.weekly;
-    return Container(
+    return HkPanel(
+      accent: Hk.gold,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xffffd166).withValues(alpha: weekly ? 0.22 : 0.12),
-            const Color(0xff111827),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x55ffd166)),
-      ),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: Color(0xffffd166),
-            foregroundColor: Colors.black,
-            child: Icon(Icons.emoji_events),
+          const HkIconTile(
+            icon: Icons.emoji_events_rounded,
+            color: Hk.gold,
+            size: 44,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -4309,19 +3924,21 @@ class TournamentBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  weekly ? 'Haftalik Turnuva Aktif' : 'Turnuva modu hazir',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  weekly
+                      ? 'HAFTALIK TURNUVA'
+                      : '${period.label.toUpperCase()} YARIŞ',
+                  style: Hk.title(17),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   weekly
-                      ? 'Ayni hafta icindeki toplam skorunla podyuma cik.'
-                      : 'Haftalik sekmeye gec, turnuva skorunu takip et.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ? 'Bu haftaki toplam skorunla podyuma çık.'
+                      : 'Bitirdiğin her bölüm skorunu tabloya ekler.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          Chip(label: Text(period.label)),
         ],
       ),
     );
@@ -4385,30 +4002,79 @@ class _ArenaScreenState extends State<ArenaScreen>
         (elapsed - _lastTick).inMicroseconds / Duration.microsecondsPerSecond;
     _lastTick = elapsed;
     final changed = run.step(dt.clamp(0, 0.033).toDouble());
+    for (final event in run.takeEvents()) {
+      GameSound.instance.play(event);
+    }
     if (run.won && !_submitted) {
       _submitted = true;
-      widget.backend.submitArenaScore(room.id, run.score);
+      unawaited(
+        widget.backend
+            .submitArenaScore(room.id, run.score)
+            .catchError((Object _) {}),
+      );
     }
     if (changed && mounted) setState(() {});
   }
 
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Without a signed-in, synced account there is no shared room; the
+  /// player still gets the room's level to practise on.
+  void _openLocalRoom(ArenaRoom room) {
+    setState(() {
+      _room = room;
+      _run = GameRun(level: GameLevel.samples[room.levelIndex]);
+      _lastTick = Duration.zero;
+      _submitted = false;
+    });
+  }
+
   Future<void> _createRoom() async {
     setState(() => _busy = true);
-    final room = await widget.backend.createArenaRoom(
-      widget.playerName,
-      widget.selectedLevelIndex,
-    );
-    await _watch(room.id);
-    if (mounted) setState(() => _busy = false);
+    try {
+      final room = await widget.backend
+          .createArenaRoom(widget.playerName, widget.selectedLevelIndex)
+          .timeout(const Duration(seconds: 10));
+      if (!widget.backend.canSync) {
+        _openLocalRoom(room);
+        _toast(
+          'Çevrimdışı: oda yalnızca bu cihazda. Arkadaşınla oynamak için giriş yap.',
+        );
+      } else {
+        await _watch(room.id);
+      }
+    } catch (_) {
+      _toast('Oda kurulamadı. Bağlantını kontrol edip tekrar dene.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _joinRoom() async {
     final code = _roomCode.text.trim().toUpperCase();
     if (code.isEmpty) return;
+    if (!widget.backend.canSync) {
+      _toast(
+        'Odaya katılmak için giriş yapman ve internet bağlantısı gerekir.',
+      );
+      return;
+    }
     setState(() => _busy = true);
-    final room = await widget.backend.joinArenaRoom(code, widget.playerName);
-    await _watch(room.id);
-    if (mounted) setState(() => _busy = false);
+    try {
+      final room = await widget.backend
+          .joinArenaRoom(code, widget.playerName)
+          .timeout(const Duration(seconds: 10));
+      await _watch(room.id);
+    } on StateError {
+      _toast('$code kodlu oda bulunamadı.');
+    } catch (_) {
+      _toast('Odaya katılılamadı. Bağlantını kontrol edip tekrar dene.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _watch(String id) async {
@@ -4445,7 +4111,7 @@ class _ArenaScreenState extends State<ArenaScreen>
       children: [
         GameHeader(
           title: 'Arena',
-          subtitle: 'Oda kur, kodu paylas, ayni potada skor yarisi yap.',
+          subtitle: 'Oda kur, kodu paylaş, aynı potada skor yarışı yap.',
           actions: [
             IconButton(
               tooltip: 'Geri',
@@ -4483,7 +4149,7 @@ class _ArenaScreenState extends State<ArenaScreen>
               ),
               const SizedBox(width: 8),
               IconButton.filled(
-                tooltip: 'Katil',
+                tooltip: 'Katıl',
                 onPressed: _busy ? null : _joinRoom,
                 icon: const Icon(Icons.login),
               ),
@@ -4495,7 +4161,7 @@ class _ArenaScreenState extends State<ArenaScreen>
             child: EmptyPanel(
               icon: Icons.groups_2_outlined,
               title: 'Arena bekliyor',
-              body: 'Bir oda kur veya arkadasinin koduyla katil.',
+              body: 'Bir oda kur veya arkadaşının koduyla katıl.',
             ),
           )
         else
@@ -4538,51 +4204,50 @@ class ArenaRoomStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final winner = room.winnerName;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xff161b22),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: const Color(0xff19f5a8).withValues(alpha: 0.45),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: HkPanel(
+        accent: Hk.cyan,
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: Hk.cyan.withValues(alpha: 0.14),
+                border: Border.all(color: Hk.cyan.withValues(alpha: 0.5)),
+              ),
+              child: Text(room.id, style: Hk.number(18, color: Hk.cyan)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'B${room.levelIndex + 1}  ·  ODA',
+                    style: Hk.caps(10, color: Hk.textSoft),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${room.hostName} ${room.hostScore == null ? '—' : hkNumber(room.hostScore!)}   ·   '
+                    '${room.guestName ?? 'Rakip bekleniyor'} ${room.guestScore == null ? '' : hkNumber(room.guestScore!)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Hk.label(13),
+                  ),
+                ],
+              ),
+            ),
+            if (winner != null) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.emoji_events_rounded, color: Hk.gold, size: 20),
+              const SizedBox(width: 4),
+              Text(winner, style: Hk.title(14, color: Hk.gold)),
+            ],
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xff19f5a8).withValues(alpha: 0.12),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff19f5a8),
-            foregroundColor: Colors.black,
-            child: Text(room.id.substring(0, 2)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Oda ${room.id}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  '${room.hostName}: ${room.hostScore ?? '-'}   ${room.guestName ?? 'Bekleniyor'}: ${room.guestScore ?? '-'}',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          if (winner != null)
-            Chip(
-              avatar: const Icon(Icons.emoji_events, size: 16),
-              label: Text(winner),
-            ),
-        ],
       ),
     );
   }
@@ -4592,6 +4257,10 @@ class StoreScreen extends StatelessWidget {
   const StoreScreen({
     super.key,
     required this.coins,
+    required this.lives,
+    required this.nextLifeIn,
+    required this.refillPrice,
+    required this.onRefillLives,
     required this.premium,
     required this.activeSkin,
     required this.ownedSkins,
@@ -4604,11 +4273,15 @@ class StoreScreen extends StatelessWidget {
     required this.onEquipCourtTheme,
     required this.onBuyCourtTheme,
     required this.onBuyJokerPack,
-    required this.onActivatePremium,
+    required this.onAdForCoins,
     required this.onBack,
   });
 
   final int coins;
+  final int lives;
+  final Duration? nextLifeIn;
+  final int refillPrice;
+  final Future<bool> Function() onRefillLives;
   final bool premium;
   final BallSkin activeSkin;
   final Set<BallSkin> ownedSkins;
@@ -4621,7 +4294,7 @@ class StoreScreen extends StatelessWidget {
   final ValueChanged<CourtTheme> onEquipCourtTheme;
   final ValueChanged<CourtTheme> onBuyCourtTheme;
   final ValueChanged<PowerUpKind> onBuyJokerPack;
-  final VoidCallback onActivatePremium;
+  final Future<bool> Function() onAdForCoins;
   final VoidCallback onBack;
 
   @override
@@ -4631,7 +4304,8 @@ class StoreScreen extends StatelessWidget {
       children: [
         GameHeader(
           title: 'Market',
-          subtitle: '$coins coin | Jokerler oyun icinde kullanilir.',
+          subtitle:
+              '${hkNumber(coins)} coin  ·  Jokerler oyun içinde kullanılır.',
           actions: [
             IconButton(
               tooltip: 'Geri',
@@ -4640,57 +4314,62 @@ class StoreScreen extends StatelessWidget {
             ),
           ],
         ),
+        HkShopSection(onFreeCoins: onAdForCoins),
+        const SizedBox(height: 8),
+        const HkSectionHeader('COIN İLE'),
         StoreOffer(
-          icon: Icons.workspace_premium,
-          title: premium ? 'Premium Aktif' : 'Premium Mod',
+          icon: Icons.favorite_rounded,
+          color: Hk.red,
+          title: 'Can Paketi',
           body:
-              premium
-                  ? 'Bolum odulleri iki kat geliyor.'
-                  : 'Coin kazancini ikiye katlar, ileride reklamsiz/ozel potalar icin hazir.',
-          action: premium ? 'Aktif' : 'Aktif Et',
-          onTap: premium ? null : onActivatePremium,
+              lives >= GameEconomy.maxLives
+                  ? 'Canların dolu (${GameEconomy.maxLives}/${GameEconomy.maxLives}).'
+                  : 'Canlarını hemen ${GameEconomy.maxLives}/${GameEconomy.maxLives} yapar. Şu an $lives can'
+                      '${nextLifeIn == null ? '' : ', yeni can ${math.max(1, nextLifeIn!.inMinutes)} dk içinde'}.',
+          action: '$refillPrice',
+          onTap:
+              coins >= refillPrice && lives < GameEconomy.maxLives
+                  ? () => onRefillLives()
+                  : null,
         ),
         const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        const HkSectionHeader('JOKERLER  ·  3 ADETLİK PAKET'),
         StoreOffer(
-          icon: Icons.track_changes,
+          icon: Icons.route_rounded,
+          color: Hk.cyan,
           title: 'Rota Jokeri',
-          body: 'Topu potaya dogru guclu sekilde yonlendirir. 3 adetlik paket.',
-          action: '180c',
+          body: 'Topu potaya doğru güçlü şekilde yönlendirir.',
+          action: '180',
           onTap: coins >= 180 ? () => onBuyJokerPack(PowerUpKind.route) : null,
         ),
         const SizedBox(height: 10),
         StoreOffer(
-          icon: Icons.hardware,
-          title: 'Kirici Joker',
-          body: 'En yakin duvar veya engeli sahadan kaldirir. 3 adetlik paket.',
-          action: '180c',
+          icon: Icons.flash_on_rounded,
+          color: const Color(0xff7cc4ff),
+          title: 'Kırıcı Joker',
+          body: 'Önündeki en yakın engeli sahadan kaldırır.',
+          action: '180',
           onTap:
               coins >= 180 ? () => onBuyJokerPack(PowerUpKind.breaker) : null,
         ),
         const SizedBox(height: 10),
         StoreOffer(
-          icon: Icons.key,
+          icon: Icons.key_rounded,
           title: 'Anahtar Jokeri',
-          body: 'En yakin kapinin kilidini direkt acar. 3 adetlik paket.',
-          action: '180c',
+          body: 'En yakın kapının kilidini anında açar.',
+          action: '180',
           onTap: coins >= 180 ? () => onBuyJokerPack(PowerUpKind.key) : null,
         ),
-        const SizedBox(height: 10),
-        const StoreOffer(
-          icon: Icons.attach_money,
-          title: 'Para Kazanimi',
-          body:
-              'Bu alan gercek odeme, reklam odulu veya sponsorlu coin paketleri icin hazirlandi.',
-          action: 'Hazir',
-        ),
         const SizedBox(height: 18),
-        Text(
-          'Top Skinleri | $skinShards/${SkinCraft.requiredShards} parca',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+        const SizedBox(height: 8),
+        HkSectionHeader(
+          'TOPLAR',
+          trailing: Text(
+            '$skinShards/${SkinCraft.requiredShards} PARÇA',
+            style: Hk.caps(10.5, color: Hk.violet),
+          ),
         ),
-        const SizedBox(height: 10),
         ...BallSkin.values.map(
           (skin) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -4707,13 +4386,8 @@ class StoreScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        Text(
-          'Saha Temalari',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        const HkSectionHeader('SAHALAR'),
         ...CourtTheme.values.map(
           (theme) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -4752,49 +4426,62 @@ class CourtThemeOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff111827),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? theme.accent : Colors.white.withValues(alpha: 0.12),
-        ),
-      ),
+    return HkPanel(
+      accent: active ? theme.accent : null,
+      glow: active,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Container(
-            width: 58,
-            height: 42,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [theme.top, theme.mid, theme.bottom],
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 74,
+              height: 52,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [theme.top, theme.mid, theme.bottom],
+                      ),
+                    ),
+                  ),
+                  CustomPaint(painter: _CourtSwatchPainter(theme)),
+                ],
               ),
-              border: Border.all(color: theme.line.withValues(alpha: 0.55)),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(theme.title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
                 Text(
-                  theme.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  theme == CourtTheme.classic
-                      ? 'Varsayilan saha.'
-                      : '${theme.price} coin ile acilir.',
-                  style: const TextStyle(color: Colors.white70),
+                  active
+                      ? 'Şu an sahada.'
+                      : owned
+                      ? 'Senin. Seçip sahaya koy.'
+                      : 'Saha teması, sadece görünüm.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
-          FilledButton.tonal(
+          const SizedBox(width: 10),
+          HkPriceButton(
+            label:
+                active
+                    ? 'Aktif'
+                    : owned
+                    ? 'Seç'
+                    : '${theme.price}',
+            coin: !active && !owned,
+            color: active ? Hk.green : theme.accent,
             onPressed:
                 active
                     ? null
@@ -4803,18 +4490,52 @@ class CourtThemeOffer extends StatelessWidget {
                     : coins >= theme.price
                     ? onBuy
                     : null,
-            child: Text(
-              active
-                  ? 'Aktif'
-                  : owned
-                  ? 'Sec'
-                  : '${theme.price}c',
-            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _CourtSwatchPainter extends CustomPainter {
+  const _CourtSwatchPainter(this.theme);
+
+  final CourtTheme theme;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withValues(alpha: 0.45);
+    for (var i = 1; i < 5; i++) {
+      final x = size.width * i / 5;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()..color = Colors.black.withValues(alpha: 0.18),
+      );
+    }
+    canvas.drawLine(
+      Offset(0, size.height / 2),
+      Offset(size.width, size.height / 2),
+      line,
+    );
+    canvas.drawCircle(size.center(Offset.zero), size.height * 0.26, line);
+    canvas.drawRect(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, size.height),
+        width: size.width * 0.34,
+        height: size.height * 0.5,
+      ),
+      Paint()..color = theme.accent.withValues(alpha: 0.35),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CourtSwatchPainter oldDelegate) =>
+      oldDelegate.theme != theme;
 }
 
 class SkinOffer extends StatelessWidget {
@@ -4841,60 +4562,69 @@ class SkinOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff111827),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? skin.base : Colors.white.withValues(alpha: 0.12),
-        ),
-        boxShadow: [
-          if (active)
-            BoxShadow(color: skin.base.withValues(alpha: 0.18), blurRadius: 18),
-        ],
-      ),
+    final canCraft =
+        !owned &&
+        skin != BallSkin.classic &&
+        shards >= SkinCraft.requiredShards;
+    return HkPanel(
+      accent: active ? skin.base : null,
+      glow: active,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 center: const Alignment(-0.35, -0.45),
                 colors: [skin.highlight, skin.base, skin.shadow],
+                stops: const [0, 0.55, 1],
               ),
               boxShadow: [
                 BoxShadow(
-                  color: skin.base.withValues(alpha: 0.35),
-                  blurRadius: 14,
+                  color: skin.glow.withValues(alpha: 0.45),
+                  blurRadius: 16,
                 ),
               ],
             ),
+            child: CustomPaint(painter: _SkinSeamPainter(skin.seam)),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(skin.title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
                 Text(
-                  skin.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  skin == BallSkin.classic
-                      ? 'Varsayilan top.'
-                      : '${skin.price} coin ile acilir, sadece kozmetik.',
-                  style: const TextStyle(color: Colors.white70),
+                  active
+                      ? 'Şu an elinde.'
+                      : owned
+                      ? 'Senin. Seç ve oyna.'
+                      : skin == BallSkin.classic
+                      ? 'Varsayılan top.'
+                      : 'Sadece görünüm · ${SkinCraft.requiredShards} parçayla da açılır.',
+                  style: Hk.body(12.5),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton.tonal(
+              HkPriceButton(
+                label:
+                    active
+                        ? 'Aktif'
+                        : owned
+                        ? 'Seç'
+                        : '${skin.price}',
+                coin: !active && !owned,
+                color: active ? Hk.green : Hk.orange,
                 onPressed:
                     active
                         ? null
@@ -4903,26 +4633,69 @@ class SkinOffer extends StatelessWidget {
                         : coins >= skin.price
                         ? onBuy
                         : null,
-                child: Text(
-                  active
-                      ? 'Aktif'
-                      : owned
-                      ? 'Sec'
-                      : '${skin.price}c',
-                ),
               ),
-              if (!owned && skin != BallSkin.classic)
-                TextButton(
-                  onPressed:
-                      shards >= SkinCraft.requiredShards ? onCraft : null,
-                  child: const Text('Parcayla ac'),
+              if (canCraft) ...[
+                const SizedBox(height: 6),
+                HkPriceButton(
+                  label: 'Parçayla aç',
+                  color: Hk.violet,
+                  onPressed: onCraft,
                 ),
+              ],
             ],
           ),
         ],
       ),
     );
   }
+}
+
+class _SkinSeamPainter extends CustomPainter {
+  const _SkinSeamPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final c = size.center(Offset.zero);
+    final seam =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = color.withValues(alpha: 0.75);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawLine(c - Offset(r, 0), c + Offset(r, 0), seam);
+    canvas.drawLine(c - Offset(0, r), c + Offset(0, r), seam);
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: c - Offset(r * 0.95, 0),
+        width: r * 1.3,
+        height: r * 2.1,
+      ),
+      -math.pi / 2,
+      math.pi,
+      false,
+      seam,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: c + Offset(r * 0.95, 0),
+        width: r * 1.3,
+        height: r * 2.1,
+      ),
+      math.pi / 2,
+      math.pi,
+      false,
+      seam,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkinSeamPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class StoreOffer extends StatelessWidget {
@@ -4933,6 +4706,7 @@ class StoreOffer extends StatelessWidget {
     required this.body,
     required this.action,
     this.onTap,
+    this.color = Hk.gold,
   });
 
   final IconData icon;
@@ -4940,36 +4714,110 @@ class StoreOffer extends StatelessWidget {
   final String body;
   final String action;
   final VoidCallback? onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return HkPanel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xff161b22),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xffffd166),
-            foregroundColor: Colors.black,
-            child: Icon(icon),
-          ),
-          const SizedBox(width: 12),
+          HkIconTile(icon: icon, color: color, size: 48),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                Text(body, style: const TextStyle(color: Colors.white70)),
+                Text(title.toUpperCase(), style: Hk.title(17)),
+                const SizedBox(height: 3),
+                Text(body, style: Hk.body(12.5)),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          FilledButton.tonal(onPressed: onTap, child: Text(action)),
+          const SizedBox(width: 10),
+          HkPriceButton(
+            label: action,
+            onPressed: onTap,
+            color: color,
+            coin: int.tryParse(action) != null,
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact pill for prices and small confirmations in lists.
+class HkPriceButton extends StatelessWidget {
+  const HkPriceButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.color = Hk.gold,
+    this.coin = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
+  final bool coin;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap:
+            enabled
+                ? () {
+                  HapticFeedback.selectionClick();
+                  onPressed!();
+                }
+                : null,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient:
+                enabled
+                    ? LinearGradient(
+                      colors: [
+                        color.withValues(alpha: 0.28),
+                        color.withValues(alpha: 0.12),
+                      ],
+                    )
+                    : null,
+            color: enabled ? null : Colors.white.withValues(alpha: 0.04),
+            border: Border.all(
+              color:
+                  enabled
+                      ? color.withValues(alpha: 0.6)
+                      : Colors.white.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (coin) ...[
+                Icon(
+                  Icons.toll_rounded,
+                  size: 15,
+                  color: enabled ? color : Hk.textMuted,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label.toUpperCase(),
+                style: Hk.title(
+                  15,
+                  color: enabled ? Colors.white : Hk.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -4983,183 +4831,100 @@ class HowToPlayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('Atis', 'Topu surukle ve birak. Nisan cizgisi atis yonunu gosterir.'),
       (
-        'Anahtarli Kapilar',
-        'Top altin anahtari alir, sonra kilitli kapiya carparsa kapi kalici acilir.',
+        Icons.swipe_down_alt_rounded,
+        Hk.orange,
+        'Atış',
+        'Topu sürükle ve bırak. Beyaz noktalar uçuşun başını, topun etrafındaki halka atış gücünü gösterir.',
       ),
       (
-        'Aksiyon Alanlari',
-        'Mavi hiz seridi topu potaya iter, turkuaz cekim alani rotayi yumusatir.',
+        Icons.touch_app_rounded,
+        Hk.cyan,
+        'Havada kontrol',
+        'Uçan topa kısa bir sürüklemeyle yön ver. Her dokunuş bir kontrol hakkı harcar; hakların üst panelde.',
       ),
-      ('Bonus Coin', 'Riskli rotadaki altin bonuslar skoru ve odulu artirir.'),
       (
-        'Joker',
-        'Rota topu potaya ceker, kirici engeli kaldirir, anahtar kapinin kilidini acar.',
+        Icons.sports_basketball_rounded,
+        Hk.gold,
+        'Basket ve swish',
+        'Çemberin içinden aşağı geçen top sayılır. Çembere değmeden girerse SWISH: ekstra puan.',
       ),
-      ('Skor', 'Az hamle, az kontrol ve hizli basket daha cok puan getirir.'),
-      ('Arena', 'Oda kodu ile arkadasinla ayni bolumde skor yarisi yaparsin.'),
+      (
+        Icons.key_rounded,
+        Hk.gold,
+        'Anahtarlı kapılar',
+        'Kırmızı kapılar kilitlidir. Top önce altın anahtarı alır, sonra kapıya çarpınca kapı açılır.',
+      ),
+      (
+        Icons.double_arrow_rounded,
+        Hk.cyan,
+        'Aksiyon alanları',
+        'Mavi şerit topu potaya doğru hızlandırır, mor rüzgar yana iter, yeşil alan topu merkezine çeker. Sarı tampon sektirir.',
+      ),
+      (
+        Icons.auto_awesome_rounded,
+        Hk.violet,
+        'Jokerler',
+        'Rota topu potaya yönlendirir, Kırıcı önündeki engeli kaldırır, Anahtar en yakın kapıyı açar.',
+      ),
+      (
+        Icons.star_rounded,
+        Hk.gold,
+        'Yıldızlar ve skor',
+        'Hızlı bitir, az hamle yap, bonus coinleri topla: her biri bir yıldız. Üç yıldız bir can kazandırır.',
+      ),
+      (
+        Icons.favorite_rounded,
+        Hk.red,
+        'Canlar',
+        'Kaçan her atış bir can götürür. Canlar 25 dakikada bir dolar; marketten hemen de doldurabilirsin.',
+      ),
+      (
+        Icons.groups_rounded,
+        Hk.violet,
+        'Arena',
+        'Oda kur, kodu arkadaşına gönder; aynı bölümde skor yarışı yapın.',
+      ),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 18),
       children: [
         GameHeader(
-          title: 'Nasil Oynanir',
-          subtitle: 'Ilk bolumden itibaren hedef: temiz atis, dogru rota.',
+          title: 'Nasıl Oynanır',
+          subtitle: 'Temiz atış, doğru rota, üç yıldız.',
           actions: [
             IconButton(
               tooltip: 'Geri',
               onPressed: onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
           ],
         ),
-        ...items.map(
-          (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: StoreOffer(
-              icon: Icons.sports_basketball,
-              title: item.$1,
-              body: item.$2,
-              action: 'OK',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class LevelRewardOverlay extends StatelessWidget {
-  const LevelRewardOverlay({
-    super.key,
-    required this.run,
-    required this.premium,
-  });
-
-  final GameRun run;
-  final bool premium;
-
-  @override
-  Widget build(BuildContext context) {
-    final baseCoins = 45 + run.level.index * 7 + run.collectedCoins * 18;
-    final coins = premium ? baseCoins * 2 : baseCoins;
-    final xp =
-        35 +
-        run.starRating * 24 +
-        run.collectedCoins * 6 +
-        run.level.index ~/ 4;
-    return IgnorePointer(
-      child: AnimatedOpacity(
-        opacity: 1,
-        duration: const Duration(milliseconds: 220),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.46),
-          ),
-          child: Center(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.88, end: 1),
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeOutBack,
-              builder:
-                  (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-              child: Container(
-                width: double.infinity,
-                margin: const EdgeInsets.symmetric(horizontal: 26),
-                constraints: const BoxConstraints(maxWidth: 390),
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xff18231f), Color(0xff0b1118)],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xffffd166)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xffffd166).withValues(alpha: 0.18),
-                      blurRadius: 36,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.sports_basketball,
-                      color: Color(0xffff8a2a),
-                      size: 42,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      run.perfectShot ? 'Mukemmel Basket!' : 'Bolum Gecildi!',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(
-                        3,
-                        (index) => Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: Icon(
-                            index < run.starRating
-                                ? Icons.star
-                                : Icons.star_border,
-                            color: const Color(0xffffd166),
-                            size: 34,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: HkPanel(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  HkIconTile(icon: item.$1, color: item.$2, size: 44),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _RewardChip(icon: Icons.attach_money, label: '+$coins'),
-                        _RewardChip(icon: Icons.bolt, label: '+$xp XP'),
-                        _RewardChip(
-                          icon: Icons.control_camera,
-                          label: '${run.remainingNudges} kontrol',
-                        ),
+                        Text(item.$3.toUpperCase(), style: Hk.title(17)),
+                        const SizedBox(height: 4),
+                        Text(item.$4, style: Hk.body(13.5)),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Sonraki bolum yukleniyor...',
-                      style: TextStyle(color: Colors.white60),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RewardChip extends StatelessWidget {
-  const _RewardChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      avatar: Icon(icon, size: 16),
-      label: Text(label),
-      backgroundColor: const Color(0xff17251f),
-      side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+      ],
     );
   }
 }
@@ -5209,6 +4974,7 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
+  bool _sound = GameSound.instance.enabled;
   late final TextEditingController _name;
   bool _deletingAccount = false;
 
@@ -5219,6 +4985,18 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant AccountScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The saved name loads after this screen is built; show it unless the
+    // player is typing.
+    if (oldWidget.playerName != widget.playerName &&
+        _name.text != widget.playerName) {
+      _name.text = widget.playerName;
+    }
+    _sound = GameSound.instance.enabled;
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     super.dispose();
@@ -5226,13 +5004,13 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _saveName() async {
     final value = _name.text.trim().isEmpty ? 'Oyuncu' : _name.text.trim();
-    await FirebaseAuth.instance.currentUser?.updateDisplayName(value);
-    await widget.backend.saveProfileName(value);
     widget.onChanged(value);
+    FocusScope.of(context).unfocus();
+    await widget.backend.saveProfileName(value);
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Oyuncu adi guncellendi.')));
+    ).showSnackBar(const SnackBar(content: Text('Oyuncu adı güncellendi.')));
   }
 
   Future<void> _deleteAccount() async {
@@ -5258,10 +5036,10 @@ class _AccountScreenState extends State<AccountScreen> {
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       final message = switch (error.code) {
-        'wrong-password' => 'Sifre hatali. Tekrar deneyebilirsin.',
-        'invalid-credential' => 'Giris bilgisi dogrulanamadi.',
+        'wrong-password' => 'Şifre hatalı. Tekrar deneyebilirsin.',
+        'invalid-credential' => 'Giriş bilgisi doğrulanamadı.',
         'requires-recent-login' =>
-          'Guvenlik icin tekrar giris yapip hesap silmeyi yeniden dene.',
+          'Güvenlik için tekrar giriş yapıp hesap silmeyi yeniden dene.',
         _ => AuthCopy.message(error),
       };
       ScaffoldMessenger.of(
@@ -5272,7 +5050,7 @@ class _AccountScreenState extends State<AccountScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Hesap silinemedi. Baglantini kontrol edip tekrar dene.',
+            'Hesap silinemedi. Bağlantını kontrol edip tekrar dene.',
           ),
         ),
       );
@@ -5281,210 +5059,437 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Future<String?> _confirmDeleteAccount(User user) async {
-    final password = TextEditingController();
+  Future<String?> _confirmDeleteAccount(User user) {
     final needsPassword = !user.isAnonymous && (user.email ?? '').isNotEmpty;
-    try {
-      return showDialog<String?>(
-        context: context,
-        barrierDismissible: !_deletingAccount,
-        builder: (context) {
-          return AlertDialog(
-            title: const Text('Hesabi sil'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Hesabin, kayitli ilerlemen, coinlerin ve siralama verilerin silinecek. Bu islem geri alinamaz.',
-                ),
-                if (needsPassword) ...[
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: password,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Sifren',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(null),
-                child: const Text('Vazgec'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xffb3261e),
-                ),
-                onPressed: () {
-                  if (needsPassword && password.text.isEmpty) return;
-                  Navigator.of(context).pop(password.text);
-                },
-                child: const Text('Kalici Olarak Sil'),
-              ),
-            ],
-          );
-        },
-      );
-    } finally {
-      password.dispose();
-    }
+    return showDialog<String?>(
+      context: context,
+      barrierDismissible: !_deletingAccount,
+      builder: (context) => _DeleteAccountDialog(needsPassword: needsPassword),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final league = PlayerLeague.fromXp(widget.seasonXp);
+    final guest = !widget.canDeleteAccount;
+    final initial =
+        widget.playerName.trim().isEmpty
+            ? 'O'
+            : widget.playerName.trim().characters.first.toUpperCase();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
       children: [
         GameHeader(
-          title: 'Hesap',
-          subtitle: 'Profilin siralamalarda bu adla gorunur.',
+          title: 'Profil',
+          subtitle: 'Sıralamalarda bu adla görünürsün.',
           actions: [
             IconButton(
               tooltip: 'Geri',
               onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xff111827),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: league.color.withValues(alpha: 0.38)),
-          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: widget.activeSkin.base,
-                    foregroundColor: Colors.black,
-                    child: Icon(league.icon),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              HkPanel(
+                accent: league.color,
+                glow: true,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          '${league.name} Ligi',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        Container(
+                          width: 64,
+                          height: 64,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Hk.panelHi,
+                            border: Border.all(color: league.color, width: 3),
+                            boxShadow: [
+                              BoxShadow(
+                                color: league.color.withValues(alpha: 0.35),
+                                blurRadius: 18,
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            initial,
+                            style: Hk.headline(30, color: league.color),
+                          ),
                         ),
-                        Text(
-                          '${widget.seasonXp} XP | ${widget.activeSkin.title} top',
-                          style: const TextStyle(color: Colors.white70),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.playerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Hk.headline(26, italic: true),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(
+                                    league.icon,
+                                    size: 16,
+                                    color: league.color,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '${league.name.toUpperCase()} LİGİ  ·  ${hkNumber(widget.seasonXp)} XP',
+                                    style: Hk.caps(10.5, color: league.color),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (widget.premium)
+                          const HkIconTile(
+                            icon: Icons.workspace_premium_rounded,
+                            color: Hk.violet,
+                            size: 38,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    GridView.count(
+                      crossAxisCount: 4,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.15,
+                      children: [
+                        _ProfileStat(
+                          label: 'Coin',
+                          value: hkNumber(widget.coins),
+                        ),
+                        _ProfileStat(
+                          label: 'Can',
+                          value: '${widget.lives}/${GameEconomy.maxLives}',
+                        ),
+                        _ProfileStat(
+                          label: 'Yıldız',
+                          value: '${widget.totalStars}',
+                        ),
+                        _ProfileStat(
+                          label: 'Bitiş',
+                          value: '${widget.totalWins}',
+                        ),
+                        _ProfileStat(
+                          label: 'Seri',
+                          value: '${widget.currentStreak}',
+                        ),
+                        _ProfileStat(
+                          label: 'En iyi',
+                          value: '${widget.bestStreak}',
+                        ),
+                        _ProfileStat(
+                          label: 'Rozet',
+                          value:
+                              '${AchievementRule.completedCount(widget.achievementMask)}/${AchievementRule.items.length}',
+                        ),
+                        _ProfileStat(
+                          label: 'Top',
+                          value: widget.activeSkin.title,
                         ),
                       ],
                     ),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      widget.premium
-                          ? Icons.workspace_premium
-                          : Icons.sports_basketball,
-                      size: 16,
-                    ),
-                    label: Text(widget.premium ? 'Premium' : 'Standart'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              const SizedBox(height: 18),
+              const HkSectionHeader('OYUNCU ADI'),
+              Row(
                 children: [
-                  _ProfileStat(label: 'Coin', value: '${widget.coins}'),
-                  _ProfileStat(
-                    label: 'Can',
-                    value: '${widget.lives}/${GameEconomy.maxLives}',
+                  Expanded(
+                    child: TextField(
+                      controller: _name,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _saveName(),
+                      decoration: const InputDecoration(
+                        hintText: 'Oyuncu adı',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
                   ),
-                  _ProfileStat(label: 'Yildiz', value: '${widget.totalStars}'),
-                  _ProfileStat(label: 'Bitis', value: '${widget.totalWins}'),
-                  _ProfileStat(label: 'Seri', value: '${widget.currentStreak}'),
-                  _ProfileStat(label: 'En iyi', value: '${widget.bestStreak}'),
-                  _ProfileStat(
-                    label: 'Rozet',
-                    value:
-                        '${AchievementRule.completedCount(widget.achievementMask)}',
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 110,
+                    child: HkGhostButton(
+                      label: 'KAYDET',
+                      icon: Icons.check_rounded,
+                      color: Hk.orange,
+                      height: 54,
+                      onPressed: _saveName,
+                    ),
                   ),
                 ],
               ),
+              const SizedBox(height: 18),
+              const HkSectionHeader('AYARLAR'),
+              HkPanel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    const HkIconTile(
+                      icon: Icons.volume_up_rounded,
+                      color: Hk.cyan,
+                      size: 38,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('SES EFEKTLERİ', style: Hk.title(16)),
+                          Text(
+                            'Sekme, file, ödül sesleri',
+                            style: Hk.body(12, color: Hk.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _sound,
+                      onChanged: (value) {
+                        setState(() => _sound = value);
+                        unawaited(GameSound.instance.setEnabled(value));
+                        if (value) GameSound.instance.tap();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  if (!HkAds.instance.privacyOptionsRequired) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: HkSettingsRow(
+                      icon: Icons.tune_rounded,
+                      title: 'GİZLİLİK SEÇENEKLERİ',
+                      subtitle: 'Reklam izinlerini gözden geçir',
+                      color: Hk.cyan,
+                      onTap: () => HkAds.instance.showPrivacyOptions(),
+                    ),
+                  );
+                },
+              ),
+              ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  if (!HkAds.instance.kvkkSwitchVisible) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: HkPanel(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          const HkIconTile(
+                            icon: Icons.ads_click_rounded,
+                            color: Hk.cyan,
+                            size: 38,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'KİŞİSELLEŞTİRİLMİŞ REKLAMLAR',
+                                  style: Hk.title(16),
+                                ),
+                                Text(
+                                  'İlgi alanına göre reklam (KVKK izni)',
+                                  style: Hk.body(12, color: Hk.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: HkAds.instance.kvkkConsent == true,
+                            onChanged: HkAds.instance.setKvkkConsent,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              HkSettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                title: 'GİZLİLİK POLİTİKASI',
+                subtitle: 'Hangi veriler, neden kullanılıyor',
+                onTap:
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const HkPrivacyPolicyPage(),
+                      ),
+                    ),
+              ),
+              if (HkAds.platformSupported) ...[
+                const SizedBox(height: 10),
+                HkSettingsRow(
+                  icon: Icons.restore_rounded,
+                  title: 'SATIN ALIMLARI GERİ YÜKLE',
+                  subtitle: 'Premium ve reklamsızı bu cihaza geri getir',
+                  color: Hk.violet,
+                  onTap: () {
+                    unawaited(HkStore.instance.restore());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Satın alımların kontrol ediliyor…'),
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 18),
+              const HkSectionHeader('HESAP'),
+              HkPanel(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    HkIconTile(
+                      icon:
+                          guest
+                              ? Icons.person_outline_rounded
+                              : Icons.alternate_email_rounded,
+                      color: Hk.textSoft,
+                      size: 38,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Hk.title(16),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            guest
+                                ? 'Misafir: ilerlemen bu cihazda saklanır. Kaybetmemek için hesapla giriş yap.'
+                                : 'E-posta ile giriş yapıldı; ilerlemen hesabına kayıtlı.',
+                            style: Hk.body(12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              HkGhostButton(
+                label: 'ÇIKIŞ YAP',
+                icon: Icons.logout_rounded,
+                onPressed: widget.onSignOut,
+              ),
+              if (widget.canDeleteAccount) ...[
+                const SizedBox(height: 24),
+                const HkSectionHeader('TEHLİKELİ ALAN'),
+                Text(
+                  'Hesabını silersen ilerlemen, coinlerin ve sıralama verilerin kalıcı olarak kaldırılır.',
+                  style: Hk.body(13),
+                ),
+                const SizedBox(height: 10),
+                HkGhostButton(
+                  label: _deletingAccount ? 'SİLİNİYOR…' : 'HESABIMI SİL',
+                  icon: Icons.delete_forever_rounded,
+                  color: const Color(0xffff8a8a),
+                  onPressed: _deletingAccount ? null : _deleteAccount,
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _name,
-          decoration: const InputDecoration(
-            labelText: 'Oyuncu adi',
-            border: OutlineInputBorder(),
+      ],
+    );
+  }
+}
+
+/// Owns its password field, so the controller lives exactly as long as the
+/// dialog (it used to be disposed while the dialog was still open).
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog({required this.needsPassword});
+
+  final bool needsPassword;
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabı sil'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Hesabın, kayıtlı ilerlemen, coinlerin ve sıralama verilerin silinecek. Bu işlem geri alınamaz.',
           ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: const BorderSide(color: Colors.white12),
-          ),
-          tileColor: const Color(0xff161b22),
-          leading: const Icon(Icons.email_outlined),
-          title: Text(widget.email),
-          subtitle: const Text('Email ve sifre ile giris yapildi.'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _saveName,
-          icon: const Icon(Icons.save_outlined),
-          label: const Text('Kaydet'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: widget.onSignOut,
-          icon: const Icon(Icons.logout),
-          label: const Text('Cikis Yap'),
-        ),
-        if (widget.canDeleteAccount) ...[
-          const SizedBox(height: 18),
-          const Divider(),
-          const SizedBox(height: 8),
-          Text(
-            'Tehlikeli alan',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: const Color(0xffffb4ab),
-              fontWeight: FontWeight.w800,
+          if (widget.needsPassword) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Şifren'),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Hesabini silersen ilerlemen, coinlerin ve siralama verilerin kalici olarak kaldirilir.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _deletingAccount ? null : _deleteAccount,
-            icon:
-                _deletingAccount
-                    ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : const Icon(Icons.delete_forever_outlined),
-            label: Text(_deletingAccount ? 'Siliniyor...' : 'Hesabimi Sil'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xffffb4ab),
-              side: const BorderSide(color: Color(0xffb3261e)),
-            ),
-          ),
+          ],
         ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xffb3261e),
+          ),
+          onPressed: () {
+            if (widget.needsPassword && _password.text.isEmpty) return;
+            Navigator.of(context).pop(_password.text);
+          },
+          child: const Text('Kalıcı Olarak Sil'),
+        ),
       ],
     );
   }
@@ -5523,6 +5528,9 @@ class _GameBoardState extends State<GameBoard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
+        if (size.width > 0 && size.height > 0) {
+          widget.run.aspect = size.width / size.height;
+        }
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanStart: (details) {
@@ -5568,7 +5576,12 @@ class _GameBoardState extends State<GameBoard> {
             );
           },
           child: CustomPaint(
-            painter: GamePainter(widget.run, widget.skin, widget.courtTheme),
+            painter: GamePainter(
+              widget.run,
+              widget.skin,
+              widget.courtTheme,
+              pixelRatio: MediaQuery.devicePixelRatioOf(context),
+            ),
             child: const SizedBox.expand(),
           ),
         );
@@ -5577,943 +5590,42 @@ class _GameBoardState extends State<GameBoard> {
   }
 }
 
-class GamePainter extends CustomPainter {
-  GamePainter(this.run, this.skin, this.courtTheme);
+/// Why a run ended without a basket.
+enum FailReason { timeout, dropped, caught }
 
-  final GameRun run;
-  final BallSkin skin;
-  final CourtTheme courtTheme;
+/// Moments the screen turns into sound and haptics.
+enum GameSfx {
+  launch,
+  bounce,
+  wall,
+  bumper,
+  gate,
+  coin,
+  key,
+  boost,
+  nudge,
+  denied,
+  rim,
+  swish,
+  score,
+  fail,
+  joker,
+}
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final board = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(8),
-    );
-    final pulse = run.elapsed.inMilliseconds / 1000;
-    _drawArenaCourt(canvas, size, board, pulse, courtTheme);
-    if (run.impactPulse > 0) {
-      canvas.drawRRect(
-        board.deflate(2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3 + run.impactPulse * 3
-          ..color = const Color(
-            0xffffd166,
-          ).withValues(alpha: run.impactPulse * 0.18)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-      );
-    }
+/// Short floating text on the court ("+320", "SWISH!").
+class GamePopup {
+  GamePopup({
+    required this.position,
+    required this.text,
+    required this.color,
+    this.big = false,
+  });
 
-    final goal = run.level.goalRect(size, run.elapsed);
-    final swish = Curves.easeOutCubic.transform(run.winAnimation.clamp(0, 1));
-    final rimGlow = run.won ? 1 - (swish - 0.35).clamp(0, 1) : 0.0;
-    final netSwing =
-        run.won ? math.sin(swish * math.pi * 3) * (1 - swish) * 12 : 0.0;
-    final backboard = Rect.fromCenter(
-      center: Offset(goal.center.dx, goal.center.dy - 34),
-      width: goal.width * 1.55,
-      height: 34,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        backboard.translate(0, 6).inflate(4),
-        const Radius.circular(8),
-      ),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.30)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(backboard, const Radius.circular(4)),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.92),
-            const Color(0xffb7d9ff).withValues(alpha: 0.58),
-            Colors.white.withValues(alpha: 0.75),
-          ],
-        ).createShader(backboard),
-    );
-    canvas.drawLine(
-      backboard.topLeft + const Offset(8, 6),
-      backboard.topRight + const Offset(-18, 2),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.42)
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(backboard.deflate(6), const Radius.circular(3)),
-      Paint()
-        ..color = const Color(0xff1e293b).withValues(alpha: 0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawLine(
-      Offset(goal.left + goal.width * 0.15, goal.center.dy),
-      Offset(goal.right - goal.width * 0.15, goal.center.dy),
-      Paint()
-        ..color =
-            Color.lerp(
-              const Color(0xffff5a36),
-              const Color(0xffffd166),
-              (math.sin(pulse * 5) + 1) / 2,
-            )!
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 7 + rimGlow * 4,
-    );
-    if (rimGlow > 0) {
-      canvas.drawCircle(
-        goal.center,
-        goal.width * (0.36 + swish * 0.12),
-        Paint()
-          ..color = const Color(0xffffd166).withValues(alpha: rimGlow * 0.28)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-      );
-    }
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: goal.center,
-        width: goal.width * 0.78,
-        height: goal.height * 0.45,
-      ),
-      Paint()
-        ..color = const Color(0xfffff1c7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    final netPaint =
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.48)
-          ..strokeWidth = 1;
-    for (var i = 0; i < 6; i++) {
-      final t = i / 5;
-      final x = goal.left + goal.width * (0.2 + t * 0.6);
-      final wave = math.sin(t * math.pi + swish * math.pi * 3) * netSwing;
-      canvas.drawLine(
-        Offset(x, goal.center.dy + 3),
-        Offset(
-          goal.center.dx + (x - goal.center.dx) * 0.42 + wave,
-          goal.bottom + swish * goal.height * 0.75,
-        ),
-        netPaint,
-      );
-    }
-    _drawRimShadow(canvas, goal);
-
-    for (final obstacle in run.obstacles) {
-      _drawObstacle(canvas, size, obstacle);
-    }
-
-    for (var i = 0; i < run.level.coinTargets.length; i++) {
-      if (run.collectedCoinIndexes.contains(i)) continue;
-      _drawBonusCoin(canvas, size, run.level.coinTargets[i], pulse + i * 0.4);
-    }
-
-    for (var i = 0; i < run.level.keyTargets.length; i++) {
-      if (run.collectedKeyIndexes.contains(i)) continue;
-      _drawKey(canvas, size, run.level.keyTargets[i], pulse + i * 0.35);
-    }
-
-    for (final particle in run.particles) {
-      final p = Offset(
-        particle.position.dx * size.width,
-        particle.position.dy * size.height,
-      );
-      canvas.drawCircle(
-        p,
-        particle.radius * size.shortestSide * (1 - particle.age),
-        Paint()..color = particle.color.withValues(alpha: 1 - particle.age),
-      );
-    }
-
-    final rawBall = Offset(run.ball.dx * size.width, run.ball.dy * size.height);
-    final ball =
-        run.won
-            ? Offset(
-              rawBall.dx + (goal.center.dx - rawBall.dx) * swish * 0.35,
-              rawBall.dy + goal.height * 1.15 * swish,
-            )
-            : rawBall;
-    if (!run.launched && !run.failed && !run.won) {
-      final target =
-          ball +
-          Offset(run.aimVector.dx * size.width, run.aimVector.dy * size.height);
-      final aimPaint =
-          Paint()
-            ..color = const Color(0xfffff1c7).withValues(alpha: 0.68)
-            ..strokeWidth = 3
-            ..strokeCap = StrokeCap.round;
-      canvas.drawLine(ball, target, aimPaint);
-      canvas.drawCircle(target, 7, Paint()..color = const Color(0xffffd166));
-    }
-    for (var i = 0; i < run.trail.length; i++) {
-      final item = run.trail[i];
-      final t = i / math.max(1, run.trail.length - 1);
-      final point = Offset(item.dx * size.width, item.dy * size.height);
-      canvas.drawCircle(
-        point,
-        run.ballRadius * size.shortestSide * (0.35 + t * 0.62),
-        Paint()
-          ..color = Color.lerp(
-            skin.trailStart,
-            skin.trailEnd,
-            t,
-          )!.withValues(alpha: t * 0.34)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
-    }
-    final chaser = run.chaserPosition;
-    if (chaser != null) {
-      _drawChaser(canvas, size, chaser, pulse);
-    }
-    if (run.guideSeconds > 0 || run.slowMoSeconds > 0) {
-      _drawPowerAura(canvas, size, ball, pulse);
-    }
-    canvas.drawCircle(
-      ball + const Offset(0, 8),
-      run.ballRadius * size.shortestSide * 1.05,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.34)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    if (run.launched && !run.won && !run.failed) {
-      _drawSpeedFlare(canvas, size, ball, pulse);
-    }
-    canvas.drawCircle(
-      ball,
-      run.ballRadius * size.shortestSide * (1.22 - swish * 0.18),
-      Paint()
-        ..color = skin.glow
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-    final ballRadius = run.ballRadius * size.shortestSide * (1 - swish * 0.16);
-    canvas.drawCircle(
-      ball,
-      ballRadius,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.35, -0.45),
-          colors: [skin.highlight, skin.base, skin.shadow],
-        ).createShader(Rect.fromCircle(center: ball, radius: ballRadius)),
-    );
-    final seam =
-        Paint()
-          ..color = skin.seam.withValues(alpha: 0.66)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6;
-    canvas.drawCircle(ball, ballRadius * 0.72, seam);
-    canvas.drawLine(
-      ball + Offset(-ballRadius, 0),
-      ball + Offset(ballRadius, 0),
-      seam,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: ball,
-        width: ballRadius * 1.2,
-        height: ballRadius * 2,
-      ),
-      -math.pi / 2,
-      math.pi,
-      false,
-      seam,
-    );
-    canvas.drawCircle(
-      ball + Offset(-ballRadius * 0.32, -ballRadius * 0.36),
-      ballRadius * 0.20,
-      Paint()..color = Colors.white.withValues(alpha: 0.38),
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: ball,
-        width: ballRadius * 1.2,
-        height: ballRadius * 2,
-      ),
-      math.pi / 2,
-      math.pi,
-      false,
-      seam,
-    );
-
-    if (run.guideSeconds > 0 || run.slowMoSeconds > 0) {
-      _drawPowerStatus(canvas, size, pulse);
-    }
-
-    if (run.won && run.winAnimation < 0.78) {
-      _drawSwishNet(canvas, goal, swish, netSwing);
-      _text(
-        canvas,
-        goal.center - Offset(0, goal.height * 1.35 + 22 * (1 - swish)),
-        '+${run.score}',
-        (16 + 6 * rimGlow).toDouble(),
-        const Color(0xfffff1a8).withValues(alpha: 0.45 + rimGlow * 0.55),
-        FontWeight.w900,
-      );
-    }
-
-    if (run.failed || (run.won && run.winAnimation >= 0.78)) {
-      if (run.won) {
-        _drawWinResult(canvas, size, board);
-      } else {
-        canvas.drawRRect(
-          board,
-          Paint()..color = Colors.black.withValues(alpha: 0.38),
-        );
-        _text(
-          canvas,
-          size.center(Offset.zero) - const Offset(0, 28),
-          'TEKRAR DENE',
-          26,
-          Colors.white,
-          FontWeight.w900,
-        );
-        _text(
-          canvas,
-          size.center(Offset.zero) + const Offset(0, 18),
-          'Bolumu yeniden baslatmak icin dokun',
-          13,
-          Colors.white70,
-          FontWeight.w700,
-        );
-      }
-    }
-  }
-
-  void _drawWinResult(Canvas canvas, Size size, RRect board) {
-    final reveal = ((run.winAnimation - 0.78) / 0.22).clamp(0.0, 1.0);
-    canvas.drawRRect(
-      board,
-      Paint()..color = Colors.black.withValues(alpha: 0.22 * reveal),
-    );
-    final panel = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: math.min(size.width * 0.84, 360),
-      height: 190,
-    );
-    final panelRRect = RRect.fromRectAndRadius(
-      panel,
-      const Radius.circular(22),
-    );
-    canvas.drawRRect(
-      panelRRect.shift(const Offset(0, 10)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.36)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-    );
-    canvas.drawRRect(
-      panelRRect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff1b2a28), Color(0xff102019), Color(0xff4a2b12)],
-        ).createShader(panel),
-    );
-    canvas.drawRRect(
-      panelRRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(0xffffd166).withValues(alpha: 0.48),
-    );
-    _text(
-      canvas,
-      panel.topCenter + const Offset(0, 24),
-      'BOLUM TAMAMLANDI',
-      17,
-      const Color(0xfffff1c7),
-      FontWeight.w900,
-    );
-    _drawStars(canvas, panel.topCenter + const Offset(0, 62), run.starRating);
-    _text(
-      canvas,
-      panel.center + const Offset(0, 8),
-      '${run.score} PUAN',
-      24,
-      Colors.white,
-      FontWeight.w900,
-    );
-    _drawResultRow(
-      canvas,
-      panel.left + 26,
-      panel.bottom - 54,
-      'Hiz',
-      '${run.timeLeftSeconds}s kaldi',
-      run.earnedTimeStar,
-    );
-    _drawResultRow(
-      canvas,
-      panel.left + panel.width * 0.37,
-      panel.bottom - 54,
-      'Kontrol',
-      '${run.moves} hamle',
-      run.earnedSkillStar,
-    );
-    _drawResultRow(
-      canvas,
-      panel.left + panel.width * 0.67,
-      panel.bottom - 54,
-      'Bonus',
-      '${run.collectedCoins}/${run.totalBonusCoins}',
-      run.earnedBonusStar,
-    );
-  }
-
-  void _drawResultRow(
-    Canvas canvas,
-    double x,
-    double y,
-    String label,
-    String value,
-    bool earned,
-  ) {
-    final color = earned ? const Color(0xffffd166) : Colors.white38;
-    _drawStar(canvas, Offset(x + 11, y + 11), 9, color);
-    _text(
-      canvas,
-      Offset(x + 47, y + 6),
-      label,
-      11,
-      Colors.white70,
-      FontWeight.w800,
-    );
-    _text(canvas, Offset(x + 50, y + 25), value, 12, color, FontWeight.w900);
-  }
-
-  void _drawArenaCourt(
-    Canvas canvas,
-    Size size,
-    RRect board,
-    double pulse,
-    CourtTheme theme,
-  ) {
-    canvas.drawRRect(
-      board,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [theme.top, theme.mid, theme.bottom],
-        ).createShader(Offset.zero & size),
-    );
-
-    for (var x = 0.0; x < size.width; x += size.width / 8) {
-      final rect = Rect.fromLTWH(x, 0, size.width / 8, size.height);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              theme.line.withValues(alpha: x % 2 == 0 ? 0.18 : 0.07),
-              Colors.black.withValues(alpha: x % 2 == 0 ? 0.04 : 0.12),
-            ],
-          ).createShader(rect),
-      );
-    }
-
-    final grain =
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.055)
-          ..strokeWidth = 0.8;
-    for (var y = 18.0; y < size.height; y += 28) {
-      final wave = math.sin(y * 0.04 + pulse * 0.35) * 8;
-      canvas.drawLine(Offset(wave, y), Offset(size.width + wave, y + 6), grain);
-    }
-
-    for (var i = 0; i < 4; i++) {
-      final x = ((math.sin(pulse * 0.55 + i * 1.9) + 1) / 2) * size.width;
-      final y = size.height * (0.12 + i * 0.10);
-      canvas.drawCircle(
-        Offset(x, y),
-        size.width * (0.18 + i * 0.025),
-        Paint()
-          ..shader = RadialGradient(
-            colors: [theme.accent.withValues(alpha: 0.13), Colors.transparent],
-          ).createShader(
-            Rect.fromCircle(center: Offset(x, y), radius: size.width * 0.25),
-          ),
-      );
-    }
-
-    final courtLine =
-        Paint()
-          ..color = theme.line.withValues(alpha: 0.42)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.4);
-    canvas.drawLine(
-      Offset(0, size.height * 0.5),
-      Offset(size.width, size.height * 0.5),
-      courtLine,
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.5),
-      size.width * 0.18,
-      courtLine,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.5, size.height * 0.88),
-        width: size.width * 0.72,
-        height: size.height * 0.32,
-      ),
-      math.pi,
-      math.pi,
-      false,
-      courtLine,
-    );
-
-    canvas.drawRRect(
-      board,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.18),
-          radius: 1.05,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.34)],
-        ).createShader(Offset.zero & size),
-    );
-  }
-
-  void _drawRimShadow(Canvas canvas, Rect goal) {
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: goal.center + const Offset(0, 9),
-        width: goal.width * 0.82,
-        height: goal.height * 0.50,
-      ),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-  }
-
-  void _drawSpeedFlare(Canvas canvas, Size size, Offset ball, double pulse) {
-    final speed = run.velocity.distance.clamp(0.0, 1.8);
-    if (speed < 0.18) return;
-    final direction = run.velocity / math.max(0.001, run.velocity.distance);
-    final tail = Offset(direction.dx * size.width, direction.dy * size.height);
-    for (var i = 0; i < 4; i++) {
-      final t = (i + 1) / 4;
-      canvas.drawLine(
-        ball - tail * (0.012 + t * 0.018),
-        ball - tail * (0.036 + t * 0.035),
-        Paint()
-          ..color = const Color(
-            0xffffd166,
-          ).withValues(alpha: (1 - t) * 0.25 + speed * 0.08)
-          ..strokeWidth = (5 - i).toDouble()
-          ..strokeCap = StrokeCap.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-      );
-    }
-    canvas.drawCircle(
-      ball,
-      run.ballRadius * size.shortestSide * (1.55 + math.sin(pulse * 12) * 0.05),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(
-          0xffffd166,
-        ).withValues(alpha: 0.12 + speed * 0.08),
-    );
-  }
-
-  void _drawChaser(Canvas canvas, Size size, Offset normalized, double pulse) {
-    final center = Offset(
-      normalized.dx * size.width,
-      normalized.dy * size.height,
-    );
-    final radius = size.shortestSide * (0.040 + math.sin(pulse * 7) * 0.004);
-    canvas.drawCircle(
-      center,
-      radius * 2.4,
-      Paint()
-        ..color = const Color(0xffef476f).withValues(alpha: 0.16)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xffff9aae), Color(0xffef476f), Color(0xff5b1224)],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
-    );
-    canvas.drawCircle(
-      center,
-      radius * 1.15,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = Colors.white.withValues(alpha: 0.38),
-    );
-    _text(canvas, center, '!', 17, Colors.white, FontWeight.w900);
-  }
-
-  void _drawPowerAura(Canvas canvas, Size size, Offset ball, double pulse) {
-    final activeGuide = run.guideSeconds > 0;
-    final activeSlow = run.slowMoSeconds > 0;
-    final color =
-        activeSlow ? const Color(0xff7dd3fc) : const Color(0xff19f5a8);
-    final radius =
-        run.ballRadius *
-        size.shortestSide *
-        (2.35 + math.sin(pulse * 8) * 0.18);
-    canvas.drawCircle(
-      ball,
-      radius * 1.35,
-      Paint()
-        ..color = color.withValues(alpha: 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-    );
-    canvas.drawCircle(
-      ball,
-      radius,
-      Paint()
-        ..color = color.withValues(
-          alpha: activeGuide && activeSlow ? 0.52 : 0.40,
-        )
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8,
-    );
-    if (!activeGuide) return;
-    final rim = run.level.goalAt(run.elapsed);
-    final target = Offset(
-      rim.center.dx * size.width,
-      rim.center.dy * size.height,
-    );
-    canvas.drawLine(
-      ball,
-      target,
-      Paint()
-        ..color = const Color(0xff19f5a8).withValues(alpha: 0.22)
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 3,
-    );
-  }
-
-  void _drawPowerStatus(Canvas canvas, Size size, double pulse) {
-    final text =
-        run.slowMoSeconds > 0
-            ? 'ENGEL KIRILDI'
-            : run.guideSeconds > 0
-            ? 'ROTA DESTEGI'
-            : '';
-    if (text.isEmpty) return;
-    final rect = Rect.fromLTWH(size.width * 0.34, 10, size.width * 0.32, 24);
-    final color =
-        run.slowMoSeconds > 0
-            ? const Color(0xff7dd3fc)
-            : const Color(0xff19f5a8);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(999)),
-      Paint()
-        ..color = color.withValues(
-          alpha: 0.24 + math.sin(pulse * 8).abs() * 0.08,
-        ),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(999)),
-      Paint()
-        ..color = color.withValues(alpha: 0.78)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
-    _text(canvas, rect.center, text, 11, Colors.white, FontWeight.w900);
-  }
-
-  void _drawStars(Canvas canvas, Offset center, int stars) {
-    for (var i = 0; i < 3; i++) {
-      final starCenter = center + Offset((i - 1) * 34.0, 4);
-      final active = i < stars;
-      _drawStar(
-        canvas,
-        starCenter,
-        active ? 13 : 11,
-        active ? const Color(0xffffd166) : Colors.white.withValues(alpha: 0.25),
-      );
-    }
-  }
-
-  void _drawStar(Canvas canvas, Offset center, double radius, Color color) {
-    final path = Path();
-    for (var i = 0; i < 10; i++) {
-      final r = i.isEven ? radius : radius * 0.45;
-      final angle = -math.pi / 2 + i * math.pi / 5;
-      final point = center + Offset(math.cos(angle) * r, math.sin(angle) * r);
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill,
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-  }
-
-  void _drawSwishNet(Canvas canvas, Rect goal, double swish, double netSwing) {
-    final paint =
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.78 * (1 - swish * 0.45))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8
-          ..strokeCap = StrokeCap.round;
-    final bottom = goal.bottom + goal.height * (0.85 + swish * 0.65);
-    final path = Path();
-    for (var i = 0; i < 5; i++) {
-      final t = i / 4;
-      final top = Offset(
-        goal.left + goal.width * (0.22 + t * 0.56),
-        goal.center.dy + 3,
-      );
-      final wave = math.sin(t * math.pi + swish * math.pi * 3) * netSwing;
-      path
-        ..moveTo(top.dx, top.dy)
-        ..quadraticBezierTo(
-          goal.center.dx + (top.dx - goal.center.dx) * 0.3 + wave,
-          goal.center.dy + goal.height * 0.58,
-          goal.center.dx + (top.dx - goal.center.dx) * 0.12 + wave * 0.5,
-          bottom,
-        );
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  void _drawObstacle(Canvas canvas, Size size, GameObstacle obstacle) {
-    final rect = obstacle.rectFor(size);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(7));
-    if (obstacle.open && obstacle.kind != ObstacleKind.gate) {
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0xff7dd3fc).withValues(alpha: 0.32),
-      );
-      for (var i = 0; i < 4; i++) {
-        final t = (i + 1) / 5;
-        canvas.drawLine(
-          Offset(rect.left + rect.width * t, rect.top + 3),
-          Offset(rect.left + rect.width * (1 - t * 0.35), rect.bottom - 3),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.18)
-            ..strokeWidth = 1.2,
-        );
-      }
-      _text(canvas, rect.center, 'KIRIK', 10, Colors.white54, FontWeight.w800);
-      return;
-    }
-    final baseColor = switch (obstacle.kind) {
-      ObstacleKind.gate =>
-        obstacle.open ? const Color(0xff264653) : const Color(0xffe63966),
-      ObstacleKind.wall => const Color(0xff4b5563),
-      ObstacleKind.bumper => const Color(0xffffb703),
-      ObstacleKind.fanLeft || ObstacleKind.fanRight => const Color(0xff7b61ff),
-      ObstacleKind.boost => const Color(0xff38bdf8),
-      ObstacleKind.gravity => const Color(0xff19f5a8),
-    };
-    canvas.drawRRect(
-      rrect.shift(const Offset(0, 5)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.26)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(
-              baseColor,
-              Colors.white,
-              0.22,
-            )!.withValues(alpha: obstacle.open ? 0.38 : 0.96),
-            baseColor.withValues(alpha: obstacle.open ? 0.34 : 0.92),
-            Color.lerp(
-              baseColor,
-              Colors.black,
-              0.35,
-            )!.withValues(alpha: obstacle.open ? 0.32 : 0.94),
-          ],
-        ).createShader(rect)
-        ..maskFilter =
-            obstacle.open ? null : const MaskFilter.blur(BlurStyle.normal, 1),
-    );
-    if (!obstacle.open) {
-      final shineX =
-          rect.left +
-          rect.width *
-              ((math.sin(run.elapsed.inMilliseconds / 450 + rect.left) + 1) /
-                  2);
-      canvas.drawLine(
-        Offset(shineX, rect.top + 3),
-        Offset(
-          (shineX + rect.width * 0.22).clamp(rect.left, rect.right),
-          rect.bottom - 3,
-        ),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.16)
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = obstacle.kind == ObstacleKind.gate ? 2.8 : 2
-        ..color = (obstacle.kind == ObstacleKind.gate
-                ? const Color(0xffffd166)
-                : Colors.white)
-            .withValues(alpha: obstacle.open ? 0.16 : 0.30),
-    );
-    if (obstacle.kind == ObstacleKind.gravity && !obstacle.open) {
-      canvas.drawCircle(
-        rect.center,
-        rect.shortestSide *
-            (0.55 + math.sin(run.elapsed.inMilliseconds / 180) * 0.05),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0xff19f5a8).withValues(alpha: 0.34),
-      );
-    }
-    final label = switch (obstacle.kind) {
-      ObstacleKind.gate => obstacle.open ? 'ACIK' : 'KAPI',
-      ObstacleKind.wall => 'DUVAR',
-      ObstacleKind.bumper => 'ZIP',
-      ObstacleKind.fanLeft => '<<<',
-      ObstacleKind.fanRight => '>>>',
-      ObstacleKind.boost => 'HIZ',
-      ObstacleKind.gravity => 'CEK',
-    };
-    _text(canvas, rect.center, label, 11, Colors.white, FontWeight.w800);
-  }
-
-  void _drawBonusCoin(
-    Canvas canvas,
-    Size size,
-    Offset normalized,
-    double pulse,
-  ) {
-    final center = Offset(
-      normalized.dx * size.width,
-      normalized.dy * size.height,
-    );
-    final radius = size.shortestSide * (0.020 + math.sin(pulse * 5) * 0.002);
-    canvas.drawCircle(
-      center,
-      radius * 1.85,
-      Paint()
-        ..color = const Color(0xffffd166).withValues(alpha: 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(-0.35, -0.35),
-          colors: [Color(0xfffff1a8), Color(0xffffb703), Color(0xffb45309)],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = Colors.white.withValues(alpha: 0.55),
-    );
-    _text(canvas, center, '+', 13, const Color(0xff4a2a00), FontWeight.w900);
-  }
-
-  void _drawKey(Canvas canvas, Size size, Offset normalized, double pulse) {
-    final center = Offset(
-      normalized.dx * size.width,
-      normalized.dy * size.height,
-    );
-    final glow =
-        Paint()
-          ..color = const Color(0xffffd166).withValues(alpha: 0.24)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    canvas.drawCircle(center, size.shortestSide * 0.042, glow);
-    final paint =
-        Paint()
-          ..color =
-              Color.lerp(
-                const Color(0xfffff1a8),
-                const Color(0xffffb703),
-                (math.sin(pulse * 5) + 1) / 2,
-              )!
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..strokeCap = StrokeCap.round;
-    final r = size.shortestSide * 0.018;
-    canvas.drawCircle(center + Offset(-r * 1.2, 0), r, paint);
-    canvas.drawLine(center, center + Offset(r * 2.4, 0), paint);
-    canvas.drawLine(
-      center + Offset(r * 1.25, 0),
-      center + Offset(r * 1.25, r * 0.85),
-      paint,
-    );
-    canvas.drawLine(
-      center + Offset(r * 2.05, 0),
-      center + Offset(r * 2.05, r * 0.62),
-      paint,
-    );
-  }
-
-  void _text(
-    Canvas canvas,
-    Offset center,
-    String text,
-    double size,
-    Color color,
-    FontWeight weight,
-  ) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: weight,
-          letterSpacing: 0,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    painter.paint(
-      canvas,
-      center - Offset(painter.width / 2, painter.height / 2),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant GamePainter oldDelegate) => true;
+  final Offset position;
+  final String text;
+  final Color color;
+  final bool big;
+  double age = 0;
 }
 
 class GameRun {
@@ -6522,15 +5634,28 @@ class GameRun {
       ball = Offset(level.dropX, 0.20),
       velocity = Offset.zero;
 
+  /// Rim lips sit at goal centre ± goal width × [rimSpan].
+  static const rimSpan = 0.48;
+  static const lipRadius = 0.008;
+
   final GameLevel level;
   final List<GameObstacle> obstacles;
   final List<Offset> trail = [];
   final List<GameParticle> particles = [];
+  final List<GamePopup> popups = [];
+  final List<GameSfx> _events = [];
   final Set<int> collectedCoinIndexes = {};
   final Set<int> collectedKeyIndexes = {};
   Offset ball;
   Offset velocity;
   Offset aimVector = const Offset(0.10, 0.36);
+
+  /// The player has started aiming (hides the drag hint).
+  bool aimTouched = false;
+
+  /// Board width / height on screen. Positions are normalised per axis, so
+  /// the vertical ball radius is scaled by this to keep collisions round.
+  double aspect = 0.6;
   bool launched = false;
   int moves = 0;
   int nudges = 0;
@@ -6542,21 +5667,41 @@ class GameRun {
   int usedKeys = 0;
   bool won = false;
   bool failed = false;
+  FailReason? failReason;
+  bool rimTouched = false;
   double winAnimation = 0;
   double impactPulse = 0;
+  double shake = 0;
+  double squash = 0;
+  double spin = 0;
+
+  // Game time only advances while the run is simulated, so pausing the
+  // screen (other tab, app in background) also pauses the shot clock.
+  double _clock = 0;
+  double _shotTime = 0;
   double _stuckSeconds = 0;
   Offset _stuckProbe = Offset.zero;
-  final Stopwatch _clock = Stopwatch()..start();
+  double _boostFx = 0;
+  bool _inBoost = false;
+  int _fxSeed = 0;
+
+  // GameLevel builds these lists on every call; the physics loop reads
+  // them every sub-step, so keep one copy per run.
+  late final List<Offset> coinTargets = level.coinTargets;
+  late final List<Offset> keyTargets = level.keyTargets;
+
   double get ballRadius => (0.023 + level.index * 0.00012).clamp(0.023, 0.034);
+  double get _ry => ballRadius * aspect;
   int get maxNudges => math.max(4, 7 - (level.index ~/ 28)) + bonusNudges;
   int get remainingNudges => math.max(0, maxNudges - nudges);
   int get shotClockSeconds =>
       math.max(20, 28 - (level.index ~/ 16)) + bonusSeconds;
   int get timeLeftSeconds =>
       launched
-          ? math.max(0, shotClockSeconds - elapsed.inSeconds)
+          ? math.max(0, shotClockSeconds - _shotTime.floor())
           : shotClockSeconds;
   bool get perfectShot => moves <= 2 && nudges <= 2;
+  bool get swish => won && !rimTouched;
   bool get earnedTimeStar =>
       won && timeLeftSeconds >= (shotClockSeconds * 0.28).round();
   bool get earnedSkillStar => won && moves <= 3 + level.index ~/ 35;
@@ -6573,7 +5718,8 @@ class GameRun {
   }
 
   int get collectedCoins => collectedCoinIndexes.length;
-  int get totalBonusCoins => level.coinTargets.length;
+  int get totalBonusCoins => coinTargets.length;
+  int get coinValue => 320 + level.index * 35;
   int get gateCount =>
       obstacles.where((item) => item.kind == ObstacleKind.gate).length;
   int get starterKeys => 0;
@@ -6582,9 +5728,64 @@ class GameRun {
     0,
     starterKeys + collectedKeyIndexes.length + bonusKeys - usedKeys,
   );
-  int get totalKeys => starterKeys + level.keyTargets.length + bonusKeys;
+  int get totalKeys => starterKeys + keyTargets.length + bonusKeys;
 
-  Duration get elapsed => _clock.elapsed;
+  /// Where the ball would go in the first moments of a shot with the
+  /// current aim, obstacles included. Drawn as the aim preview.
+  List<Offset> previewPath({double seconds = 0.55, int points = 14}) {
+    final ghost =
+        GameRun(level: level)
+          ..aspect = aspect
+          ..bonusKeys = bonusKeys
+          ..ball = ball
+          .._clock = _clock;
+    for (var i = 0; i < obstacles.length; i++) {
+      ghost.obstacles[i] = obstacles[i];
+    }
+    ghost.collectedKeyIndexes.addAll(collectedKeyIndexes);
+    ghost.shoot(aimVector);
+    final path = <Offset>[];
+    final frames = (seconds * 60).round();
+    final every = math.max(1, frames ~/ points);
+    for (var frame = 1; frame <= frames; frame++) {
+      ghost.step(1 / 60);
+      if (frame % every == 0) path.add(ghost.ball);
+      if (ghost.won || ghost.failed) {
+        path.add(ghost.ball);
+        break;
+      }
+    }
+    return path;
+  }
+
+  /// Seconds since the shot (0 before launch).
+  Duration get elapsed => Duration(
+    microseconds: (_shotTime * Duration.microsecondsPerSecond).round(),
+  );
+
+  /// Seconds since the run was created; drives idle animations and the hoop.
+  double get animTime => _clock;
+
+  Rect get currentGoal => level.goalAtSeconds(_clock);
+
+  Rect goalRect(Size size) {
+    final goal = currentGoal;
+    return Rect.fromLTRB(
+      goal.left * size.width,
+      goal.top * size.height,
+      goal.right * size.width,
+      goal.bottom * size.height,
+    );
+  }
+
+  (Offset, Offset) get rimLips {
+    final goal = currentGoal;
+    final y = goal.center.dy;
+    return (
+      Offset(goal.center.dx - goal.width * rimSpan, y),
+      Offset(goal.center.dx + goal.width * rimSpan, y),
+    );
+  }
 
   int get score {
     final timePenalty =
@@ -6593,7 +5794,8 @@ class GameRun {
     final nudgePenalty = nudges * (135 + level.index * 18);
     final perfectBonus = perfectShot && won ? 900 + level.index * 120 : 0;
     final clutchBonus = remainingNudges == 0 && won ? 450 : 0;
-    final coinBonus = collectedCoins * (320 + level.index * 35);
+    final swishBonus = swish ? 250 + level.index * 10 : 0;
+    final coinBonus = collectedCoins * coinValue;
     final levelBonus = 1000 + level.index * 420;
     return math.max(
       50,
@@ -6601,6 +5803,7 @@ class GameRun {
           levelBonus +
           perfectBonus +
           clutchBonus +
+          swishBonus +
           coinBonus -
           timePenalty -
           movePenalty -
@@ -6608,33 +5811,17 @@ class GameRun {
     );
   }
 
-  void tapObstacle(String id) {
-    if (won || failed) return;
-    final index = obstacles.indexWhere((item) => item.id == id);
-    if (index == -1 || !obstacles[index].isTapTarget) return;
-    if (obstacles[index].open) return;
-    if (availableKeys <= 0) {
-      _burst(
-        obstacles[index].normalized.center,
-        const Color(0xffff5d73),
-        count: 5,
-      );
-      return;
-    }
-    usedKeys++;
-    obstacles[index] = obstacles[index].copy(open: true);
-    moves++;
-    _burst(obstacles[index].normalized.center, const Color(0xff19f5a8));
-  }
-
-  void collectKey(int index) {
-    if (won || failed || collectedKeyIndexes.contains(index)) return;
-    collectedKeyIndexes.add(index);
-    _burst(level.keyTargets[index], const Color(0xffffd166), count: 12);
+  /// Sound and haptic cues raised since the last call.
+  List<GameSfx> takeEvents() {
+    if (_events.isEmpty) return const [];
+    final events = List<GameSfx>.of(_events);
+    _events.clear();
+    return events;
   }
 
   void aim(Offset force) {
     if (won || failed || launched) return;
+    aimTouched = true;
     aimVector = Offset(force.dx.clamp(-0.42, 0.42), force.dy.clamp(0.07, 0.64));
   }
 
@@ -6643,21 +5830,21 @@ class GameRun {
     aim(force);
     launched = true;
     moves++;
-    _clock
-      ..reset()
-      ..start();
+    _shotTime = 0;
     velocity = Offset(
       aimVector.dx * (1.86 + level.index * 0.018).clamp(1.86, 3.08) +
           level.startVX,
       aimVector.dy * (1.16 + level.index * 0.010).clamp(1.16, 2.02),
     );
-    _burst(ball, const Color(0xffffd166), count: 12);
+    _burst(ball, const Color(0xffffc94d), count: 12);
+    _emit(GameSfx.launch);
   }
 
   void nudge(Offset force) {
     if (won || failed || !launched) return;
     if (remainingNudges <= 0) {
       _burst(ball, const Color(0xffff5d73), count: 3);
+      _emit(GameSfx.denied);
       return;
     }
     nudges++;
@@ -6666,14 +5853,15 @@ class GameRun {
       force.dx.clamp(-0.038, 0.038) * strength,
       force.dy.clamp(-0.034, 0.024) * strength,
     );
-    _burst(ball, const Color(0xff7dd3fc), count: 4);
+    _burst(ball, const Color(0xff7cc4ff), count: 4);
+    _emit(GameSfx.nudge);
   }
 
   void addControlJoker() {
     if (won || failed) return;
     bonusNudges += 1;
     guideSeconds = math.max(guideSeconds, 5.5);
-    final rim = level.goalAt(elapsed).center;
+    final rim = currentGoal.center;
     final direction = rim - ball;
     final length = math.max(0.001, direction.distance);
     final guideVelocity = Offset(
@@ -6681,12 +5869,14 @@ class GameRun {
       direction.dy / length * 0.58,
     );
     velocity = launched ? velocity * 0.38 + guideVelocity : guideVelocity;
-    _burst(ball, const Color(0xff19f5a8), count: 24);
+    _burst(ball, const Color(0xff3be3ff), count: 24);
+    _popup(ball - const Offset(0, 0.05), 'ROTA', const Color(0xff3be3ff));
+    _emit(GameSfx.joker);
   }
 
   void addBreakerJoker() {
     if (won || failed) return;
-    final targetKinds = {
+    const targetKinds = {
       ObstacleKind.wall,
       ObstacleKind.bumper,
       ObstacleKind.fanLeft,
@@ -6694,31 +5884,38 @@ class GameRun {
       ObstacleKind.gravity,
     };
     var nearestIndex = -1;
-    var nearestDistance = double.infinity;
+    var nearestScore = double.infinity;
     for (var i = 0; i < obstacles.length; i++) {
       final obstacle = obstacles[i];
       if (obstacle.open || !targetKinds.contains(obstacle.kind)) continue;
       final center = obstacle.normalized.center;
-      final towardGoal =
-          level.goal.center.dy >= center.dy || center.dy > ball.dy;
-      if (!towardGoal) continue;
-      final distance = (center - ball).distance;
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
+      // Prefer what is still ahead of the ball (below it), nearest first.
+      final ahead = center.dy > ball.dy - 0.04;
+      final score = (center - ball).distance * (ahead ? 1 : 3);
+      if (score < nearestScore) {
+        nearestScore = score;
         nearestIndex = i;
       }
     }
+    _emit(GameSfx.joker);
     if (nearestIndex == -1) {
       slowMoSeconds = math.max(slowMoSeconds, 2.0);
-      _burst(ball, const Color(0xff7dd3fc), count: 12);
+      _burst(ball, const Color(0xff7cc4ff), count: 12);
+      _popup(
+        ball - const Offset(0, 0.05),
+        'YAVAŞ ÇEKİM',
+        const Color(0xff7cc4ff),
+      );
       return;
     }
     final obstacle = obstacles[nearestIndex];
     obstacles[nearestIndex] = obstacle.copy(open: true);
     moves++;
     slowMoSeconds = math.max(slowMoSeconds, 1.4);
-    _burst(obstacle.normalized.center, const Color(0xff7dd3fc), count: 26);
-    _burst(ball, const Color(0xff7dd3fc), count: 12);
+    shake = math.max(shake, 0.5);
+    _burst(obstacle.normalized.center, const Color(0xff7cc4ff), count: 26);
+    _burst(ball, const Color(0xff7cc4ff), count: 12);
+    _popup(obstacle.normalized.center, 'KIRILDI', const Color(0xff7cc4ff));
   }
 
   void openGateJoker() {
@@ -6734,53 +5931,91 @@ class GameRun {
         nearestGateIndex = i;
       }
     }
+    _emit(GameSfx.joker);
     if (nearestGateIndex == -1) {
       bonusKeys++;
-      _burst(ball, const Color(0xffffd166), count: 14);
+      _burst(ball, const Color(0xffffc94d), count: 14);
+      _popup(
+        ball - const Offset(0, 0.05),
+        '+1 ANAHTAR',
+        const Color(0xffffc94d),
+      );
       return;
     }
     obstacles[nearestGateIndex] = obstacles[nearestGateIndex].copy(open: true);
     moves++;
-    _burst(
-      obstacles[nearestGateIndex].normalized.center,
-      const Color(0xffffd166),
-      count: 26,
-    );
-    _burst(ball, const Color(0xffffd166), count: 10);
+    final center = obstacles[nearestGateIndex].normalized.center;
+    _burst(center, const Color(0xffffc94d), count: 26);
+    _burst(ball, const Color(0xffffc94d), count: 10);
+    _popup(center, 'KİLİT AÇILDI', const Color(0xff3be3ff));
   }
 
   bool step(double dt) {
-    _ageParticles(dt);
+    _clock += dt;
+    _ageEffects(dt);
     if (won) {
-      winAnimation = (winAnimation + dt * 1.55).clamp(0, 1);
-      return particles.isNotEmpty || winAnimation < 1;
+      winAnimation = (winAnimation + dt * 1.25).clamp(0, 1);
+      return particles.isNotEmpty || popups.isNotEmpty || winAnimation < 1;
     }
-    if (failed) return particles.isNotEmpty;
+    if (failed) {
+      return particles.isNotEmpty || popups.isNotEmpty || shake > 0;
+    }
     if (!launched) return true;
-    if (elapsed.inSeconds >= shotClockSeconds) {
-      failed = true;
-      _clock.stop();
-      _burst(ball, const Color(0xffff5d73), count: 18);
+    _shotTime += dt;
+    if (_shotTime >= shotClockSeconds) {
+      _fail(FailReason.timeout);
       return true;
     }
 
     _applyPowerUps(dt);
     _applyChaserPressure(dt);
+    if (failed) return true;
+
+    // Sub-steps keep a fast ball from tunnelling through thin obstacles.
+    final travel = velocity.distance * dt;
+    final steps = (travel / (ballRadius * 0.4)).ceil().clamp(1, 10);
+    final h = dt / steps;
+    var inBoost = false;
+    for (var i = 0; i < steps; i++) {
+      inBoost = _substep(h) || inBoost;
+      if (won || failed) break;
+    }
+    if (inBoost && !_inBoost) _emit(GameSfx.boost);
+    _inBoost = inBoost;
+    if (!won && !failed) _unstickIfNeeded(dt);
+    spin += velocity.dx * dt * 14;
+    trail.add(ball);
+    if (trail.length > 18) trail.removeAt(0);
+    return true;
+  }
+
+  /// One integration step; returns true while the ball is in a boost lane.
+  bool _substep(double h) {
+    final rx = ballRadius;
+    final ry = _ry;
+    var inBoost = false;
     final gravityScale = slowMoSeconds > 0 ? 0.42 : 1.0;
     velocity +=
-        Offset(0, (0.56 + level.index * 0.003).clamp(0.56, 0.86) * dt) *
+        Offset(0, (0.56 + level.index * 0.003).clamp(0.56, 0.86) * h) *
         gravityScale;
     velocity = Offset(
-      velocity.dx * (1 - 0.10 * dt),
-      velocity.dy * (1 - 0.025 * dt),
+      velocity.dx * (1 - 0.10 * h),
+      velocity.dy * (1 - 0.025 * h),
     );
-    var next = ball + velocity * dt;
-    final radius = ballRadius;
+    final prev = ball;
+    var next = ball + velocity * h;
 
-    if (next.dx < radius || next.dx > 1 - radius) {
+    if (next.dx < rx || next.dx > 1 - rx) {
+      final speed = velocity.dx.abs();
       velocity = Offset(-velocity.dx * 0.72, velocity.dy);
-      next = Offset(next.dx.clamp(radius, 1 - radius), next.dy);
-      _burst(next, const Color(0xff59a7ff));
+      next = Offset(next.dx.clamp(rx, 1 - rx), next.dy);
+      _impact(next, const Color(0xff59a7ff), speed, GameSfx.bounce);
+    }
+    if (next.dy < ry && velocity.dy < 0) {
+      final speed = velocity.dy.abs();
+      velocity = Offset(velocity.dx, speed * 0.5);
+      next = Offset(next.dx, ry);
+      _impact(next, const Color(0xff59a7ff), speed, GameSfx.bounce);
     }
 
     for (
@@ -6790,110 +6025,176 @@ class GameRun {
     ) {
       final obstacle = obstacles[obstacleIndex];
       if (obstacle.open) continue;
-      if (obstacle.kind == ObstacleKind.fanLeft &&
-          obstacle.normalized.inflate(radius).contains(next)) {
-        velocity += Offset(-0.42 * dt, -0.06 * dt);
+      final zone = _inflate(obstacle.normalized, rx, ry, 1.0);
+      if (obstacle.kind == ObstacleKind.fanLeft) {
+        if (zone.contains(next)) velocity += Offset(-0.42 * h, -0.06 * h);
         continue;
       }
-      if (obstacle.kind == ObstacleKind.fanRight &&
-          obstacle.normalized.inflate(radius).contains(next)) {
-        velocity += Offset(0.42 * dt, -0.06 * dt);
+      if (obstacle.kind == ObstacleKind.fanRight) {
+        if (zone.contains(next)) velocity += Offset(0.42 * h, -0.06 * h);
         continue;
       }
-      if (obstacle.kind == ObstacleKind.boost &&
-          obstacle.normalized.inflate(radius).contains(next)) {
-        final towardHoop = level.goal.center.dx >= next.dx ? 1.0 : -1.0;
-        velocity += Offset(towardHoop * 0.50 * dt, -0.18 * dt);
-        _burst(next, const Color(0xff38bdf8), count: 2);
+      if (obstacle.kind == ObstacleKind.boost) {
+        if (zone.contains(next)) {
+          final towardHoop = currentGoal.center.dx >= next.dx ? 1.0 : -1.0;
+          velocity += Offset(towardHoop * 0.50 * h, -0.18 * h);
+          inBoost = true;
+          if (_boostFx <= 0) {
+            _boostFx = 0.07;
+            _burst(next, const Color(0xff38bdf8), count: 2, pulse: false);
+          }
+        }
         continue;
       }
-      if (obstacle.kind == ObstacleKind.gravity &&
-          obstacle.normalized.inflate(radius).contains(next)) {
-        final pull = obstacle.normalized.center - next;
-        velocity += Offset(pull.dx * 0.95 * dt, pull.dy * 0.46 * dt);
+      if (obstacle.kind == ObstacleKind.gravity) {
+        if (zone.contains(next)) {
+          final pull = obstacle.normalized.center - next;
+          velocity += Offset(pull.dx * 0.95 * h, pull.dy * 0.46 * h);
+        }
         continue;
       }
-      final rect = obstacle.normalized.inflate(radius * 0.72);
+      final rect = _inflate(obstacle.normalized, rx, ry, 0.85);
       if (!rect.contains(next)) continue;
       if (obstacle.kind == ObstacleKind.gate && availableKeys > 0) {
         usedKeys++;
         moves++;
         obstacles[obstacleIndex] = obstacle.copy(open: true);
-        _burst(obstacle.normalized.center, const Color(0xff19f5a8), count: 14);
-        _burst(next, const Color(0xffffd166), count: 8);
+        _burst(obstacle.normalized.center, const Color(0xff3be3ff), count: 16);
+        _burst(next, const Color(0xffffc94d), count: 8);
+        _popup(
+          obstacle.normalized.center,
+          'KİLİT AÇILDI',
+          const Color(0xff3be3ff),
+        );
+        shake = math.max(shake, 0.35);
+        _emit(GameSfx.gate);
         continue;
       }
       if (obstacle.kind == ObstacleKind.bumper) {
-        if (ball.dy > rect.center.dy && velocity.dy < 0) {
+        if (prev.dy > rect.center.dy && velocity.dy < 0) {
           velocity = Offset(
             velocity.dx * 0.92,
             velocity.dy.abs() * 0.70 + 0.10,
           );
-          next = Offset(next.dx, rect.bottom + radius * 1.2);
+          next = Offset(next.dx, rect.bottom + ry * 0.2);
         } else {
           velocity = Offset(
             velocity.dx * 1.10,
             -velocity.dy.abs() * 0.98 - 0.16,
           );
-          next = Offset(next.dx, rect.top - radius * 1.2);
+          next = Offset(next.dx, rect.top - ry * 0.2);
         }
-        _burst(next, const Color(0xffffd166), count: 12);
+        _burst(next, const Color(0xffffc94d), count: 12);
+        squash = 1;
+        shake = math.max(shake, 0.45);
+        _emit(GameSfx.bumper);
         continue;
       }
-      next = _resolveSolidCollision(rect, next, radius);
-      _burst(next, const Color(0xffef476f));
+      next = _resolveSolidCollision(rect, prev, next, rx, ry);
     }
 
-    for (var i = 0; i < level.coinTargets.length; i++) {
+    for (var i = 0; i < coinTargets.length; i++) {
       if (collectedCoinIndexes.contains(i)) continue;
-      final target = level.coinTargets[i];
-      if ((next - target).distance <= radius * 2.6) {
+      final target = coinTargets[i];
+      if (_dist(next, target) <= rx * 2.9) {
         collectedCoinIndexes.add(i);
-        _burst(target, const Color(0xffffd166), count: 14);
+        _burst(target, const Color(0xffffc94d), count: 14);
+        _popup(target, '+$coinValue', const Color(0xffffc94d));
+        _emit(GameSfx.coin);
       }
     }
 
-    for (var i = 0; i < level.keyTargets.length; i++) {
+    for (var i = 0; i < keyTargets.length; i++) {
       if (collectedKeyIndexes.contains(i)) continue;
-      final target = level.keyTargets[i];
-      if ((next - target).distance <= radius * 3.0) {
+      final target = keyTargets[i];
+      if (_dist(next, target) <= rx * 3.4) {
         collectedKeyIndexes.add(i);
-        _burst(target, const Color(0xffffd166), count: 12);
+        _burst(target, const Color(0xffffc94d), count: 12);
+        _popup(target, 'ANAHTAR', const Color(0xffffc94d));
+        _emit(GameSfx.key);
       }
     }
 
-    final rim = level.goalAt(elapsed);
+    // The rim lips are solid: shots that clip them rattle in or bounce out.
+    final (lipLeft, lipRight) = rimLips;
+    for (final lip in [lipLeft, lipRight]) {
+      final minDistance = rx + lipRadius;
+      final distance = _dist(next, lip);
+      if (distance >= minDistance) continue;
+      var nx = 0.0;
+      var ny = -1.0;
+      if (distance > 1e-6) {
+        nx = (next.dx - lip.dx) / distance;
+        ny = (next.dy - lip.dy) / aspect / distance;
+      }
+      var vx = velocity.dx;
+      var vy = velocity.dy / aspect;
+      final normalSpeed = vx * nx + vy * ny;
+      if (normalSpeed < 0) {
+        vx -= 1.55 * normalSpeed * nx;
+        vy -= 1.55 * normalSpeed * ny;
+      }
+      velocity = Offset(vx * 0.92, vy * aspect * 0.92);
+      next = Offset(
+        lip.dx + nx * minDistance,
+        lip.dy + ny * minDistance * aspect,
+      );
+      rimTouched = true;
+      _impact(lip, const Color(0xffff7a1a), normalSpeed.abs(), GameSfx.rim);
+    }
+
+    final goal = currentGoal;
     final crossedRim =
-        ball.dy < rim.center.dy &&
-        next.dy >= rim.center.dy &&
-        next.dx > rim.left + radius &&
-        next.dx < rim.right - radius &&
+        prev.dy < goal.center.dy &&
+        next.dy >= goal.center.dy &&
+        next.dx > lipLeft.dx &&
+        next.dx < lipRight.dx &&
         velocity.dy > 0.05;
     if (crossedRim) {
       won = true;
-      _clock.stop();
-      next = Offset(next.dx, rim.center.dy + radius);
-      _burst(next, const Color(0xff19f5a8), count: 18);
-      _burst(rim.center, const Color(0xffffd166), count: 16);
+      next = Offset(next.dx, goal.center.dy + ry);
+      ball = next;
+      _burst(next, const Color(0xff3be3ff), count: 18);
+      _burst(goal.center, const Color(0xffffc94d), count: 22);
+      _popup(
+        Offset(goal.center.dx, goal.top - 0.07),
+        swish ? 'SWISH!' : 'BASKET!',
+        swish ? const Color(0xff3be3ff) : const Color(0xffffc94d),
+        big: true,
+      );
+      shake = math.max(shake, 0.6);
+      _emit(swish ? GameSfx.swish : GameSfx.score);
+      return inBoost;
     }
 
-    if (!won && next.dy >= 0.985) {
-      failed = true;
-      _clock.stop();
-      next = Offset(next.dx, 0.985);
-      _burst(next, const Color(0xffff5d73), count: 18);
+    if (next.dy >= 0.985) {
+      ball = Offset(next.dx, 0.985);
+      _fail(FailReason.dropped);
+      return inBoost;
     }
 
     ball = next;
-    _unstickIfNeeded(dt);
-    trail.add(ball);
-    if (trail.length > 18) trail.removeAt(0);
-    return true;
+    return inBoost;
+  }
+
+  Rect _inflate(Rect rect, double rx, double ry, double factor) =>
+      Rect.fromLTRB(
+        rect.left - rx * factor,
+        rect.top - ry * factor,
+        rect.right + rx * factor,
+        rect.bottom + ry * factor,
+      );
+
+  /// Distance in board widths, with the vertical axis corrected by [aspect].
+  double _dist(Offset a, Offset b) {
+    final dx = a.dx - b.dx;
+    final dy = (a.dy - b.dy) / aspect;
+    return math.sqrt(dx * dx + dy * dy);
   }
 
   Offset? get chaserPosition {
     if (!level.hasChaser || !launched || won || failed) return null;
-    final seconds = elapsed.inMilliseconds / 1000;
+    final seconds = _shotTime;
     final y = (-0.10 + (seconds - 2.2) * level.chaserSpeed).clamp(-0.12, 0.92);
     if (y < -0.04) return null;
     final x =
@@ -6906,16 +6207,12 @@ class GameRun {
   void _applyChaserPressure(double dt) {
     final chaser = chaserPosition;
     if (chaser == null) return;
-    final distance = (ball - chaser).distance;
+    final distance = _dist(ball, chaser);
     if (distance > ballRadius * 3.4) return;
-    final away = ball - chaser;
+    final away = Offset(ball.dx - chaser.dx, (ball.dy - chaser.dy) / aspect);
     final length = math.max(0.001, away.distance);
     velocity += Offset(away.dx / length * 0.40, -0.10) * dt * 4;
-    if (distance < ballRadius * 1.55) {
-      failed = true;
-      _clock.stop();
-      _burst(ball, const Color(0xffef476f), count: 20);
-    }
+    if (distance < ballRadius * 1.55) _fail(FailReason.caught);
   }
 
   void _applyPowerUps(double dt) {
@@ -6925,7 +6222,7 @@ class GameRun {
     }
     if (guideSeconds <= 0) return;
     guideSeconds = math.max(0, guideSeconds - dt);
-    final rim = level.goalAt(elapsed).center;
+    final rim = currentGoal.center;
     final direction = rim - ball;
     final length = math.max(0.001, direction.distance);
     velocity +=
@@ -6938,27 +6235,68 @@ class GameRun {
     }
   }
 
-  Offset _resolveSolidCollision(Rect rect, Offset next, double radius) {
-    final left = (next.dx - rect.left).abs();
-    final right = (rect.right - next.dx).abs();
-    final top = (next.dy - rect.top).abs();
-    final bottom = (rect.bottom - next.dy).abs();
-    final minDistance = math.min(math.min(left, right), math.min(top, bottom));
-    final escape = radius * 1.35;
-    if (minDistance == top) {
-      velocity = Offset(velocity.dx * 0.90, -velocity.dy.abs() * 0.58 - 0.035);
-      return Offset(next.dx, rect.top - escape);
+  /// Pushes the ball out of [rect] through the face it came in by and
+  /// bounces it. Deciding by the previous position (not the nearest face)
+  /// stops a fast ball from popping out on the far side of a thin wall.
+  Offset _resolveSolidCollision(
+    Rect rect,
+    Offset prev,
+    Offset next,
+    double rx,
+    double ry,
+  ) {
+    final speed = velocity.distance;
+    final above = prev.dy <= rect.top;
+    final below = prev.dy >= rect.bottom;
+    final leftOf = prev.dx <= rect.left;
+    final rightOf = prev.dx >= rect.right;
+    final vertical = above || below;
+    final horizontal = leftOf || rightOf;
+    late final int face; // 0 top, 1 bottom, 2 left, 3 right
+    if (vertical && !horizontal) {
+      face = above ? 0 : 1;
+    } else if (horizontal && !vertical) {
+      face = leftOf ? 2 : 3;
+    } else if (vertical && horizontal) {
+      final depthY = (above ? next.dy - rect.top : rect.bottom - next.dy) / ry;
+      final depthX = (leftOf ? next.dx - rect.left : rect.right - next.dx) / rx;
+      face = depthY <= depthX ? (above ? 0 : 1) : (leftOf ? 2 : 3);
+    } else {
+      final distances = [
+        (next.dy - rect.top) / ry,
+        (rect.bottom - next.dy) / ry,
+        (next.dx - rect.left) / rx,
+        (rect.right - next.dx) / rx,
+      ];
+      var best = 0;
+      for (var i = 1; i < distances.length; i++) {
+        if (distances[i] < distances[best]) best = i;
+      }
+      face = best;
     }
-    if (minDistance == bottom) {
-      velocity = Offset(velocity.dx * 0.90, velocity.dy.abs() * 0.58 + 0.035);
-      return Offset(next.dx, rect.bottom + escape);
+    final Offset resolved;
+    switch (face) {
+      case 0:
+        velocity = Offset(
+          velocity.dx * 0.90,
+          -velocity.dy.abs() * 0.58 - 0.035,
+        );
+        resolved = Offset(next.dx, rect.top - ry * 0.15);
+      case 1:
+        velocity = Offset(velocity.dx * 0.90, velocity.dy.abs() * 0.58 + 0.035);
+        resolved = Offset(next.dx, rect.bottom + ry * 0.15);
+      case 2:
+        velocity = Offset(
+          -velocity.dx.abs() * 0.70 - 0.045,
+          velocity.dy * 0.94,
+        );
+        resolved = Offset(rect.left - rx * 0.15, next.dy);
+      default:
+        velocity = Offset(velocity.dx.abs() * 0.70 + 0.045, velocity.dy * 0.94);
+        resolved = Offset(rect.right + rx * 0.15, next.dy);
     }
-    if (minDistance == left) {
-      velocity = Offset(-velocity.dx.abs() * 0.70 - 0.045, velocity.dy * 0.94);
-      return Offset(rect.left - escape, next.dy);
-    }
-    velocity = Offset(velocity.dx.abs() * 0.70 + 0.045, velocity.dy * 0.94);
-    return Offset(rect.right + escape, next.dy);
+    _impact(resolved, const Color(0xffdfe7f5), speed, GameSfx.wall);
+    return resolved;
   }
 
   void _unstickIfNeeded(double dt) {
@@ -6971,7 +6309,7 @@ class GameRun {
     }
     _stuckSeconds += dt;
     if (_stuckSeconds < 0.50) return;
-    final rim = level.goalAt(elapsed).center;
+    final rim = currentGoal.center;
     final direction = rim - ball;
     final length = math.max(0.001, direction.distance);
     ball = Offset(
@@ -6979,36 +6317,73 @@ class GameRun {
       (ball.dy - 0.018).clamp(0.06, 0.94),
     );
     velocity += Offset(direction.dx / length * 0.22, -0.16);
-    _burst(ball, const Color(0xff7dd3fc), count: 8);
+    _burst(ball, const Color(0xff7cc4ff), count: 8);
     _stuckSeconds = 0;
     _stuckProbe = ball;
   }
 
-  void _burst(Offset center, Color color, {int count = 8}) {
-    impactPulse = math.max(impactPulse, 0.65);
-    final random = math.Random(center.hashCode + moves);
+  void _fail(FailReason reason) {
+    if (failed || won) return;
+    failed = true;
+    failReason = reason;
+    shake = math.max(shake, 0.7);
+    _burst(ball, const Color(0xffff5d73), count: 20);
+    _emit(GameSfx.fail);
+  }
+
+  /// Feedback for a hit; soft touches (resting on a wall) stay silent.
+  void _impact(Offset at, Color color, double speed, GameSfx sfx) {
+    if (speed < 0.14) return;
+    final strength = (speed / 1.1).clamp(0.0, 1.0);
+    _burst(at, color, count: 4 + (strength * 8).round());
+    squash = math.max(squash, strength);
+    if (strength > 0.55) shake = math.max(shake, strength * 0.5);
+    _emit(sfx);
+  }
+
+  void _emit(GameSfx sfx) {
+    if (_events.length < 16) _events.add(sfx);
+  }
+
+  void _popup(Offset at, String text, Color color, {bool big = false}) {
+    popups.add(GamePopup(position: at, text: text, color: color, big: big));
+    if (popups.length > 6) popups.removeAt(0);
+  }
+
+  void _burst(Offset center, Color color, {int count = 8, bool pulse = true}) {
+    if (pulse) impactPulse = math.max(impactPulse, 0.65);
+    final random = math.Random(++_fxSeed * 7919 + moves);
     for (var i = 0; i < count; i++) {
+      final angle = random.nextDouble() * math.pi * 2;
+      final speed = 0.08 + random.nextDouble() * 0.26;
       particles.add(
         GameParticle(
           position: center,
-          velocity: Offset(
-            (random.nextDouble() - 0.5) * 0.42,
-            (random.nextDouble() - 0.5) * 0.42,
-          ),
+          velocity: Offset(math.cos(angle) * speed, math.sin(angle) * speed),
           color: color,
-          radius: 0.012 + random.nextDouble() * 0.012,
+          radius: 0.010 + random.nextDouble() * 0.012,
         ),
       );
     }
+    if (particles.length > 220) {
+      particles.removeRange(0, particles.length - 220);
+    }
   }
 
-  void _ageParticles(double dt) {
+  void _ageEffects(double dt) {
     impactPulse = math.max(0, impactPulse - dt * 1.8);
+    shake = math.max(0, shake - dt * 3.2);
+    squash = math.max(0, squash - dt * 6);
+    _boostFx = math.max(0, _boostFx - dt);
     for (final particle in particles) {
       particle.age += dt * 1.8;
       particle.position += particle.velocity * dt;
     }
     particles.removeWhere((particle) => particle.age >= 1);
+    for (final popup in popups) {
+      popup.age += dt * (popup.big ? 0.75 : 1.05);
+    }
+    popups.removeWhere((popup) => popup.age >= 1);
   }
 }
 
@@ -7112,11 +6487,12 @@ class GameLevel {
   bool get hasChaser => index >= 24 && (index + 1) % 10 == 0;
   double get chaserSpeed => (0.030 + (index / 220)).clamp(0.030, 0.070);
 
-  Rect goalAt(Duration elapsed) {
+  Rect goalAt(Duration elapsed) =>
+      goalAtSeconds(elapsed.inMicroseconds / Duration.microsecondsPerSecond);
+
+  Rect goalAtSeconds(double seconds) {
     if (hoopMotion == 0 || hoopSpeed == 0) return goal;
-    final offset =
-        math.sin(elapsed.inMilliseconds / 1000 * hoopSpeed * math.pi * 2) *
-        hoopMotion;
+    final offset = math.sin(seconds * hoopSpeed * math.pi * 2) * hoopMotion;
     return goal.shift(Offset(offset, 0));
   }
 
@@ -7132,14 +6508,30 @@ class GameLevel {
 
   static final List<GameLevel> samples = [
     ..._baseSamples,
-    for (var index = 10; index < 100; index++) _generatedLevel(index),
+    for (var index = 10; index < 100; index++)
+      generatedLevel(index, salt: _levelSalts[index - 10]),
+  ];
+
+  /// Per-level seed salt for the generated levels, picked offline with a
+  /// shot-grid solver so every level is winnable and difficulty rises
+  /// smoothly instead of jumping between trivial and near impossible.
+  static const List<int> _levelSalts = [
+    3, 0, 0, 1, 0, 4, 0, 1, 2, 0, //
+    1, 1, 0, 2, 0, 0, 0, 4, 1, 0, //
+    0, 2, 1, 1, 0, 0, 3, 0, 0, 1, //
+    0, 0, 0, 0, 0, 3, 2, 1, 3, 1, //
+    2, 3, 0, 1, 0, 5, 1, 2, 3, 0, //
+    0, 0, 2, 0, 1, 1, 0, 1, 0, 0, //
+    1, 1, 5, 1, 4, 16, 3, 1, 0, 1, //
+    1, 1, 0, 0, 0, 3, 3, 2, 0, 1, //
+    4, 1, 0, 2, 2, 0, 7, 2, 3, 3, //
   ];
 
   static const List<GameLevel> _baseSamples = [
     GameLevel(
       index: 0,
-      name: 'Ilk Basket',
-      hint: 'Topu surukle, bonuslari topla ve potaya yumusak indir.',
+      name: 'İlk Basket',
+      hint: 'Topu sürükle, bonusları topla ve potaya yumuşak indir.',
       dropX: 0.30,
       startVX: 0.08,
       goal: Rect.fromLTWH(0.56, 0.88, 0.26, 0.065),
@@ -7153,8 +6545,8 @@ class GameLevel {
     ),
     GameLevel(
       index: 1,
-      name: 'Ziplama Hatti',
-      hint: 'Kapilar kolay. Sari tampon topu potaya yumusatir.',
+      name: 'Zıplama Hattı',
+      hint: 'Sarı tampon topu yukarı sektirir. Duvarın solundan potaya süzül.',
       dropX: 0.76,
       startVX: -0.08,
       goal: Rect.fromLTWH(0.12, 0.88, 0.25, 0.062),
@@ -7172,14 +6564,14 @@ class GameLevel {
         GameObstacle(
           id: 'd',
           kind: ObstacleKind.wall,
-          normalized: Rect.fromLTWH(0.18, 0.73, 0.42, 0.045),
+          normalized: Rect.fromLTWH(0.46, 0.74, 0.32, 0.045),
         ),
       ],
     ),
     GameLevel(
       index: 2,
-      name: 'Ruzgar Odasi',
-      hint: 'Mor alan hafif iter. Kapilari ac, ruzgari yardimci kullan.',
+      name: 'Rüzgar Odası',
+      hint: 'Mor rüzgar alanı topu sağa iter; onu yardımcı olarak kullan.',
       dropX: 0.50,
       startVX: 0.03,
       goal: Rect.fromLTWH(0.38, 0.88, 0.24, 0.062),
@@ -7213,8 +6605,8 @@ class GameLevel {
     ),
     GameLevel(
       index: 3,
-      name: 'Cift Rota',
-      hint: 'Hiz seridini yakala, tamponla yumusat ve genis potaya indir.',
+      name: 'Çift Rota',
+      hint: 'Hız şeridini yakala, tamponla yumuşat ve geniş potaya indir.',
       dropX: 0.22,
       startVX: 0.10,
       goal: Rect.fromLTWH(0.64, 0.87, 0.27, 0.066),
@@ -7246,7 +6638,7 @@ class GameLevel {
     GameLevel(
       index: 4,
       name: 'Dar Kuyu',
-      hint: 'Az hamle daha cok skor. Kapilari gereksiz acma.',
+      hint: 'Anahtarı al, kilitli kapıdan geç. Az hamle daha çok skor.',
       dropX: 0.82,
       startVX: -0.20,
       goal: Rect.fromLTWH(0.08, 0.90, 0.20, 0.06),
@@ -7288,7 +6680,7 @@ class GameLevel {
     GameLevel(
       index: 5,
       name: 'Final Labirenti',
-      hint: 'Ruzgar ve tamponu birlikte kullan, hedef dar.',
+      hint: 'Rüzgar ve tamponu birlikte kullan, hedef dar.',
       dropX: 0.50,
       startVX: 0.16,
       goal: Rect.fromLTWH(0.40, 0.90, 0.20, 0.06),
@@ -7323,19 +6715,19 @@ class GameLevel {
         GameObstacle(
           id: 'wall1',
           kind: ObstacleKind.wall,
-          normalized: Rect.fromLTWH(0.47, 0.58, 0.055, 0.25),
+          normalized: Rect.fromLTWH(0.47, 0.58, 0.055, 0.13),
         ),
         GameObstacle(
           id: 'd',
           kind: ObstacleKind.bumper,
-          normalized: Rect.fromLTWH(0.40, 0.76, 0.20, 0.04),
+          normalized: Rect.fromLTWH(0.68, 0.76, 0.20, 0.04),
         ),
       ],
     ),
     GameLevel(
       index: 6,
-      name: 'Pota Arkasi',
-      hint: 'Topu once yan duvardan sektir, sonra dar cembere indir.',
+      name: 'Pota Arkası',
+      hint: 'Topu önce yan duvardan sektir, sonra dar çembere indir.',
       dropX: 0.16,
       startVX: 0.22,
       goal: Rect.fromLTWH(0.67, 0.86, 0.18, 0.055),
@@ -7366,8 +6758,8 @@ class GameLevel {
     ),
     GameLevel(
       index: 7,
-      name: 'Ruzgarli Turnike',
-      hint: 'Ruzgari ters kullan; topu potaya son anda yumusat.',
+      name: 'Rüzgarlı Turnike',
+      hint: 'Rüzgarı ters kullan; topu potaya son anda yumuşat.',
       dropX: 0.82,
       startVX: -0.19,
       goal: Rect.fromLTWH(0.17, 0.86, 0.20, 0.055),
@@ -7403,8 +6795,8 @@ class GameLevel {
     ),
     GameLevel(
       index: 8,
-      name: 'Ucluk Cizgisi',
-      hint: 'Az temasla uzun yol: bonus cizgisini yakala, rota icin sek.',
+      name: 'Üçlük Çizgisi',
+      hint: 'Az temasla uzun yol: bonus çizgisini yakala, rota için sek.',
       dropX: 0.48,
       startVX: 0.08,
       goal: Rect.fromLTWH(0.42, 0.85, 0.19, 0.052),
@@ -7439,14 +6831,14 @@ class GameLevel {
         GameObstacle(
           id: 'd',
           kind: ObstacleKind.bumper,
-          normalized: Rect.fromLTWH(0.41, 0.72, 0.18, 0.035),
+          normalized: Rect.fromLTWH(0.12, 0.72, 0.18, 0.035),
         ),
       ],
     ),
     GameLevel(
       index: 9,
       name: 'Son Saniye',
-      hint: 'En dar cember. Topu hizli degil, kontrollu indir.',
+      hint: 'En dar çember. Topu hızlı değil, kontrollü indir.',
       dropX: 0.28,
       startVX: 0.18,
       goal: Rect.fromLTWH(0.68, 0.84, 0.18, 0.052),
@@ -7487,8 +6879,8 @@ class GameLevel {
     ),
   ];
 
-  static GameLevel _generatedLevel(int index) {
-    final random = math.Random(index * 9973);
+  static GameLevel generatedLevel(int index, {int salt = 0}) {
+    final random = math.Random(index * 9973 + salt * 104729);
     final tier = index ~/ 10;
     final stage = index ~/ 20;
     final leftGoal = index.isOdd;
@@ -7699,16 +7091,16 @@ class GameLevel {
 
   static String _generatedName(int index) {
     if (index >= 24 && (index + 1) % 10 == 0) {
-      return 'Takip Baskisi ${index + 1}';
+      return 'Takip Baskısı ${index + 1}';
     }
     const names = [
-      'Hiz Koridoru',
-      'Ruzgar Turnikesi',
-      'Dar Cember',
-      'Bonus Rotasi',
-      'Sekme Sahasi',
-      'Akis Labirenti',
-      'Keskin Aci',
+      'Hız Koridoru',
+      'Rüzgar Turnikesi',
+      'Dar Çember',
+      'Bonus Rotası',
+      'Sekme Sahası',
+      'Akış Labirenti',
+      'Keskin Açı',
       'Son Hamle',
       'File Yolu',
       'Usta Parkur',
@@ -7718,18 +7110,18 @@ class GameLevel {
 
   static String _generatedHint(int index) {
     if (index >= 24 && (index + 1) % 10 == 0) {
-      return 'Kirmizi baski seni kovalar; hizli oyna, bonusu abartmadan potaya ak.';
+      return 'Kırmızı baskı seni kovalar; hızlı oyna, bonusu abartmadan potaya ak.';
     }
     if (index >= 70) {
-      return 'Rota dar, pota hareketli. Once akisi kur, sonra bonusu kovala.';
+      return 'Rota dar, pota hareketli. Önce akışı kur, sonra bonusu kovala.';
     }
     if (index >= 45) {
-      return 'Ruzgar, sekme ve hiz seridini zincirle; kontrol jokerini sona sakla.';
+      return 'Rüzgar, sekme ve hız şeridini zincirle; kontrol jokerini sona sakla.';
     }
     if (index >= 25) {
-      return 'Anahtar varsa rota acilir; yoksa sekme ve hiz seridiyle yolu bul.';
+      return 'Anahtar varsa rota açılır; yoksa sekme ve hız şeridiyle yolu bul.';
     }
-    return 'Bonus cizgisini takip et, engelleri avantaja cevir, potaya yumusak gir.';
+    return 'Bonus çizgisini takip et, engelleri avantaja çevir, potaya yumuşak gir.';
   }
 }
 
@@ -7742,26 +7134,24 @@ class _ProfileStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 88,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
         children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w900),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, maxLines: 1, style: Hk.number(19)),
           ),
+          const SizedBox(height: 3),
           Text(
-            label,
+            label.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
+            style: Hk.caps(9),
           ),
         ],
       ),
@@ -7821,12 +7211,21 @@ class GameBackend {
     }
   }
 
-  String get uid => FirebaseAuth.instance.currentUser?.uid ?? offlineGuestUid;
+  // FirebaseAuth.instance throws when Firebase never initialised (offline
+  // guest), so check readiness first.
+  String get uid =>
+      _ready
+          ? FirebaseAuth.instance.currentUser?.uid ?? offlineGuestUid
+          : offlineGuestUid;
   bool get ready => _ready;
 
+  /// True when writes reach Firestore (Firebase up and a user signed in).
+  bool get canSync => _canSync();
+
   bool _canSync([String? targetUid]) {
+    if (!_ready) return false;
     final user = FirebaseAuth.instance.currentUser;
-    if (!_ready || user == null) return false;
+    if (user == null) return false;
     if (targetUid != null && targetUid != user.uid) return false;
     return true;
   }
@@ -7836,8 +7235,11 @@ class GameBackend {
     final local = prefs.getInt('unlocked_$uid') ?? 0;
     if (!_canSync(uid)) return local;
     try {
-      final doc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 6));
       final remote = doc.data()?['unlockedLevelIndex'] as int? ?? local;
       final best = math.max(local, remote);
       await prefs.setInt('unlocked_$uid', best);
@@ -7851,10 +7253,23 @@ class GameBackend {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('unlocked_$uid', unlockedLevelIndex);
     if (!_canSync(uid)) return;
-    await FirebaseFirestore.instance.collection('users').doc(uid).set({
-      'unlockedLevelIndex': unlockedLevelIndex,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    _sync(
+      () => FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'unlockedLevelIndex': unlockedLevelIndex,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+    );
+  }
+
+  /// Starts a Firestore write without waiting for the server. Firestore keeps
+  /// the write in its offline cache and sends it when it can; awaiting it
+  /// would freeze unlocks and rewards whenever the device is offline.
+  void _sync(Future<void> Function() write) {
+    unawaited(
+      Future<void>.sync(write).catchError((Object _) {
+        // Retried by Firestore itself; nothing to do here.
+      }),
+    );
   }
 
   Future<GameEconomy> loadEconomy(String uid) async {
@@ -7882,9 +7297,10 @@ class GameBackend {
     final localTotalWins = prefs.getInt('total_wins_$uid') ?? 0;
     final localLoginRewardKey = prefs.getString('login_reward_$uid') ?? '';
     final localLivesRaw = prefs.getInt('lives_$uid') ?? GameEconomy.maxLives;
-    final localLastLifeRefill =
-        prefs.getString('life_refill_$uid') ?? DateTime.now().toIso8601String();
-    final localLives = _refilledLives(localLivesRaw, localLastLifeRefill);
+    final (localLives, localLastLifeRefill) = _refilledLives(
+      localLivesRaw,
+      prefs.getString('life_refill_$uid') ?? DateTime.now().toIso8601String(),
+    );
     final localAchievementMask = prefs.getInt('achievement_mask_$uid') ?? 0;
     final localSeasonRewardKey = prefs.getString('season_reward_$uid') ?? '';
     final localChestClaimMask = prefs.getInt('chest_claims_$uid') ?? 0;
@@ -7945,8 +7361,11 @@ class GameBackend {
       );
     }
     try {
-      final doc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 6));
       final data = doc.data() ?? {};
       final coins = data['coins'] as int? ?? localCoins;
       final premium = data['premium'] as bool? ?? localPremium;
@@ -7976,12 +7395,10 @@ class GameBackend {
       final totalWins = data['totalWins'] as int? ?? localTotalWins;
       final loginRewardKey =
           data['lastLoginRewardKey'] as String? ?? localLoginRewardKey;
-      final lives = _refilledLives(
+      final (lives, lastLifeRefillIso) = _refilledLives(
         data['lives'] as int? ?? localLives,
         data['lastLifeRefillIso'] as String? ?? localLastLifeRefill,
       );
-      final lastLifeRefillIso =
-          data['lastLifeRefillIso'] as String? ?? localLastLifeRefill;
       final achievementMask =
           data['achievementMask'] as int? ?? localAchievementMask;
       final seasonRewardKey =
@@ -8119,13 +7536,26 @@ class GameBackend {
     }
   }
 
-  int _refilledLives(int lives, String lastIso) {
-    if (lives >= GameEconomy.maxLives) return GameEconomy.maxLives;
-    final last = DateTime.tryParse(lastIso) ?? DateTime.now();
-    final gained =
-        DateTime.now().difference(last).inMinutes ~/
-        GameEconomy.lifeRefillMinutes;
-    return math.min(GameEconomy.maxLives, lives + math.max(0, gained));
+  /// Lives after the time-based refill, and the refill clock moved past the
+  /// lives it granted (so they are not granted again on the next load).
+  (int, String) _refilledLives(int lives, String lastIso) {
+    final now = DateTime.now();
+    if (lives >= GameEconomy.maxLives) {
+      return (GameEconomy.maxLives, now.toIso8601String());
+    }
+    final last = DateTime.tryParse(lastIso) ?? now;
+    final gained = math.max(
+      0,
+      now.difference(last).inMinutes ~/ GameEconomy.lifeRefillMinutes,
+    );
+    final refilled = math.min(GameEconomy.maxLives, lives + gained);
+    if (refilled >= GameEconomy.maxLives) {
+      return (refilled, now.toIso8601String());
+    }
+    final clock = last.add(
+      const Duration(minutes: GameEconomy.lifeRefillMinutes) * gained,
+    );
+    return (refilled, clock.toIso8601String());
   }
 
   Future<void> saveEconomy(
@@ -8209,45 +7639,60 @@ class GameBackend {
       safeOwnedCourt.map((item) => item.id).toList(),
     );
     if (!_canSync(uid)) return;
-    await FirebaseFirestore.instance.collection('users').doc(uid).set({
-      'coins': coins,
-      'premium': premium,
-      'routeJokers': routeJokers,
-      'breakerJokers': breakerJokers,
-      'keyJokers': keyJokers,
-      'seasonXp': seasonXp,
-      'dailyKey': key,
-      'dailyWins': dailyWins,
-      'dailyBonusCoins': dailyBonusCoins,
-      'dailyStars': dailyStars,
-      'dailyClaimMask': dailyClaimMask,
-      'bestStreak': bestStreak,
-      'currentStreak': currentStreak,
-      'totalStars': totalStars,
-      'totalWins': totalWins,
-      'lastLoginRewardKey': lastLoginRewardKey,
-      'lives': lives,
-      'lastLifeRefillIso': lifeRefill,
-      'achievementMask': achievementMask,
-      'seasonRewardKey': seasonRewardKey,
-      'chestClaimMask': chestClaimMask,
-      'skinShards': skinShards,
-      'inviteCode': inviteCode.isEmpty ? InviteReward.codeFor(uid) : inviteCode,
-      'activeSkin': safeActive.id,
-      'ownedSkins': safeOwned.map((item) => item.id).toList(),
-      'activeCourtTheme': safeActiveCourt.id,
-      'ownedCourtThemes': safeOwnedCourt.map((item) => item.id).toList(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    _sync(
+      () => FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'coins': coins,
+        'premium': premium,
+        'routeJokers': routeJokers,
+        'breakerJokers': breakerJokers,
+        'keyJokers': keyJokers,
+        'seasonXp': seasonXp,
+        'dailyKey': key,
+        'dailyWins': dailyWins,
+        'dailyBonusCoins': dailyBonusCoins,
+        'dailyStars': dailyStars,
+        'dailyClaimMask': dailyClaimMask,
+        'bestStreak': bestStreak,
+        'currentStreak': currentStreak,
+        'totalStars': totalStars,
+        'totalWins': totalWins,
+        'lastLoginRewardKey': lastLoginRewardKey,
+        'lives': lives,
+        'lastLifeRefillIso': lifeRefill,
+        'achievementMask': achievementMask,
+        'seasonRewardKey': seasonRewardKey,
+        'chestClaimMask': chestClaimMask,
+        'skinShards': skinShards,
+        'inviteCode':
+            inviteCode.isEmpty ? InviteReward.codeFor(uid) : inviteCode,
+        'activeSkin': safeActive.id,
+        'ownedSkins': safeOwned.map((item) => item.id).toList(),
+        'activeCourtTheme': safeActiveCourt.id,
+        'ownedCourtThemes': safeOwnedCourt.map((item) => item.id).toList(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+    );
   }
 
+  /// Saved on the device first (so guests keep their name too), then synced.
   Future<void> saveProfileName(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('player_name_$uid', name);
     if (!_canSync()) return;
-    await FirebaseFirestore.instance.collection('users').doc(uid).set({
-      'name': name,
-      'email': FirebaseAuth.instance.currentUser?.email,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    final user = FirebaseAuth.instance.currentUser;
+    _sync(() async => user?.updateDisplayName(name));
+    _sync(
+      () => FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'name': name,
+        'email': user?.email,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+    );
+  }
+
+  Future<String?> loadProfileName(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('player_name_$uid');
   }
 
   Future<void> deleteAccountData(String uid) async {
@@ -8281,6 +7726,8 @@ class GameBackend {
       prefs.remove('owned_skins_$uid'),
       prefs.remove('active_court_$uid'),
       prefs.remove('owned_courts_$uid'),
+      prefs.remove('player_name_$uid'),
+      prefs.remove('tutorial_seen_$uid'),
     ]);
     if (!_canSync(uid)) return;
     final firestore = FirebaseFirestore.instance;
@@ -8455,7 +7902,7 @@ class GameBackend {
     final ref = FirebaseFirestore.instance.collection('arenaRooms').doc(id);
     final snapshot = await ref.get();
     if (!snapshot.exists) {
-      throw StateError('Oda bulunamadi.');
+      throw StateError('Oda bulunamadı.');
     }
     await ref.set({
       'guestUid': uid,
@@ -8604,9 +8051,9 @@ class ArenaRoom {
 }
 
 enum LeaderboardPeriod {
-  daily('Gunluk', Icons.today),
-  weekly('Haftalik', Icons.calendar_view_week),
-  monthly('Aylik', Icons.calendar_month);
+  daily('Günlük', Icons.today),
+  weekly('Haftalık', Icons.calendar_view_week),
+  monthly('Aylık', Icons.calendar_month);
 
   const LeaderboardPeriod(this.label, this.icon);
 
@@ -8669,7 +8116,7 @@ class LeaderboardEntry {
     LeaderboardEntry(
       name: 'Kaan',
       score: 21940,
-      level: 'Ziplama Hatti',
+      level: 'Zıplama Hattı',
       levelIndex: 1,
       moves: 4,
       durationMs: 12800,
@@ -8677,7 +8124,7 @@ class LeaderboardEntry {
     LeaderboardEntry(
       name: 'Ece',
       score: 18320,
-      level: 'Ruzgar Odasi',
+      level: 'Rüzgar Odası',
       levelIndex: 2,
       moves: 3,
       durationMs: 11600,
@@ -8712,136 +8159,204 @@ class MobileGameHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final match = RegExp(r'^B(\d+)\s+(.*)$').firstMatch(title);
+    final kicker = match == null ? '' : 'BÖLÜM ${match.group(1)}';
+    final name = match?.group(2) ?? title;
+    final secs = run.timeLeftSeconds;
+    final urgent = secs <= 5 && !run.won;
     return Column(
       children: [
+        Row(
+          children: [
+            _HudIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Geri',
+              onPressed: onBack,
+            ),
+            const SizedBox(width: 8),
+            _HudIconButton(
+              icon: Icons.grid_view_rounded,
+              tooltip: 'Bölümler',
+              onPressed: onLevels,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (kicker.isNotEmpty)
+                    Text(kicker, style: Hk.caps(11, color: Hk.orange)),
+                  Text(
+                    name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Hk.headline(22, italic: true),
+                  ),
+                ],
+              ),
+            ),
+            _HudIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: 'Yeniden başlat',
+              onPressed: onRestart,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          height: 58,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xe6141d35), Color(0xe60a1020)],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
+                color: Colors.black.withValues(alpha: 0.35),
                 blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
           child: Row(
             children: [
-              const SizedBox(width: 36, height: 36, child: _HudGameIcon()),
-              const SizedBox(width: 6),
-              IconButton.filledTonal(
-                tooltip: 'Geri',
-                onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(38, 38),
-                  padding: EdgeInsets.zero,
-                ),
-              ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                tooltip: 'Bolumler',
-                onPressed: onLevels,
-                icon: const Icon(Icons.grid_view),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(38, 38),
-                  padding: EdgeInsets.zero,
-                ),
-              ),
-              const SizedBox(width: 6),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                child: HudChip(
+                  label: 'SKOR',
+                  value: '${run.score}',
+                  color: Hk.orange,
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Yeniden baslat',
-                onPressed: onRestart,
-                icon: const Icon(Icons.refresh),
+              const _HudDivider(),
+              Expanded(
+                child: HudChip(
+                  label: 'SÜRE',
+                  value: '${secs}s',
+                  color: urgent ? Hk.red : Hk.text,
+                  icon: Icons.timer_outlined,
+                ),
+              ),
+              const _HudDivider(),
+              Expanded(
+                child: HudChip(
+                  label: 'KONTROL',
+                  value: '${run.remainingNudges}/${run.maxNudges}',
+                  icon: Icons.touch_app_outlined,
+                ),
+              ),
+              const _HudDivider(),
+              Expanded(
+                child: HudChip(
+                  label: premium ? 'P COIN' : 'COIN',
+                  value: '$coins',
+                  color: Hk.gold,
+                  icon: Icons.toll_rounded,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(child: HudChip(label: 'Skor', value: '${run.score}')),
-            const SizedBox(width: 6),
-            Expanded(
-              child: HudChip(label: 'Sure', value: '${run.timeLeftSeconds}s'),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: HudChip(
-                label: 'Kontrol',
-                value: '${run.remainingNudges}/${run.maxNudges}',
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: HudChip(
-                label: premium ? 'P Coin' : 'Coin',
-                value: '$coins',
-              ),
-            ),
-          ],
-        ),
+        if (status.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Hk.body(12, color: Hk.textMuted),
+          ),
+        ],
       ],
     );
   }
 }
 
-class HudChip extends StatelessWidget {
-  const HudChip({super.key, required this.label, required this.value});
+class _HudDivider extends StatelessWidget {
+  const _HudDivider();
 
-  final String label;
-  final String value;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 30,
+    color: Colors.white.withValues(alpha: 0.08),
+  );
+}
+
+class _HudIconButton extends StatelessWidget {
+  const _HudIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.42),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 10, color: Colors.white60),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.06),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onPressed();
+          },
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(icon, size: 21, color: Hk.text),
           ),
-          Text(
-            value,
-            maxLines: 1,
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class HudChip extends StatelessWidget {
+  const HudChip({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color = Hk.text,
+    this.icon,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 11, color: Hk.textMuted),
+              const SizedBox(width: 3),
+            ],
+            Text(label, style: Hk.caps(9.5)),
+          ],
+        ),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, maxLines: 1, style: Hk.number(21, color: color)),
+        ),
+      ],
     );
   }
 }
@@ -8849,6 +8364,8 @@ class HudChip extends StatelessWidget {
 class MobileJokerDock extends StatelessWidget {
   const MobileJokerDock({
     super.key,
+    this.enabled = true,
+    this.onEmpty,
     required this.routeCount,
     required this.breakerCount,
     required this.keyCount,
@@ -8856,6 +8373,18 @@ class MobileJokerDock extends StatelessWidget {
     required this.onExtraTime,
     required this.onExtraKey,
   });
+
+  final bool enabled;
+
+  /// Tapped joker with none left (offers an ad or the store).
+  final ValueChanged<PowerUpKind>? onEmpty;
+
+  VoidCallback? _action(int count, VoidCallback use, PowerUpKind kind) {
+    if (!enabled) return null;
+    if (count > 0) return use;
+    final empty = onEmpty;
+    return empty == null ? null : () => empty(kind);
+  }
 
   final int routeCount;
   final int breakerCount;
@@ -8870,31 +8399,31 @@ class MobileJokerDock extends StatelessWidget {
       children: [
         Expanded(
           child: _PowerUpButton(
-            onPressed: routeCount > 0 ? onExtraControl : null,
-            icon: const Icon(Icons.track_changes),
+            onPressed: _action(routeCount, onExtraControl, PowerUpKind.route),
+            icon: Icons.route_rounded,
             label: 'Rota',
             count: routeCount,
-            color: const Color(0xff19f5a8),
+            color: Hk.cyan,
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: breakerCount > 0 ? onExtraTime : null,
-            icon: const Icon(Icons.hardware),
-            label: 'Kirici',
+            onPressed: _action(breakerCount, onExtraTime, PowerUpKind.breaker),
+            icon: Icons.flash_on_rounded,
+            label: 'Kırıcı',
             count: breakerCount,
-            color: const Color(0xff7dd3fc),
+            color: const Color(0xff7cc4ff),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: _PowerUpButton(
-            onPressed: keyCount > 0 ? onExtraKey : null,
-            icon: const Icon(Icons.key),
+            onPressed: _action(keyCount, onExtraKey, PowerUpKind.key),
+            icon: Icons.key_rounded,
             label: 'Anahtar',
             count: keyCount,
-            color: const Color(0xffffd166),
+            color: Hk.gold,
           ),
         ),
       ],
@@ -8912,7 +8441,7 @@ class _PowerUpButton extends StatefulWidget {
   });
 
   final VoidCallback? onPressed;
-  final Widget icon;
+  final IconData icon;
   final String label;
   final int count;
   final Color color;
@@ -8921,182 +8450,97 @@ class _PowerUpButton extends StatefulWidget {
   State<_PowerUpButton> createState() => _PowerUpButtonState();
 }
 
-class _PowerUpButtonState extends State<_PowerUpButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1300),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PowerUpButtonState extends State<_PowerUpButton> {
+  bool _down = false;
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final glow = enabled ? 0.18 + _controller.value * 0.16 : 0.05;
-        return GestureDetector(
-          onTap: widget.onPressed,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 180),
-            opacity: enabled ? 1 : 0.45,
-            child: Container(
-              height: 58,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    const Color(0xff101820),
-                    widget.color.withValues(alpha: 0.72),
-                    const Color(0xff05080c),
-                  ],
-                ),
-                border: Border.all(
-                  color: widget.color.withValues(alpha: enabled ? 0.80 : 0.26),
-                  width: 1.4,
-                ),
-                boxShadow: [
+    final color = widget.color;
+    return GestureDetector(
+      onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp:
+          enabled
+              ? (_) {
+                setState(() => _down = false);
+                HapticFeedback.mediumImpact();
+                widget.onPressed?.call();
+              }
+              : null,
+      child: AnimatedScale(
+        scale: _down ? 0.96 : 1,
+        duration: const Duration(milliseconds: 90),
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: enabled ? 1 : 0.4,
+          child: Container(
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    color.withValues(alpha: 0.16),
+                    const Color(0xe6121a30),
+                  ),
+                  const Color(0xe60a1020),
+                ],
+              ),
+              border: Border.all(
+                color: color.withValues(alpha: enabled ? 0.45 : 0.15),
+              ),
+              boxShadow: [
+                if (enabled)
                   BoxShadow(
-                    color: widget.color.withValues(alpha: glow),
-                    blurRadius: 16,
-                    offset: const Offset(0, 7),
+                    color: color.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    spreadRadius: -4,
                   ),
-                ],
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.20),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  widget.icon,
+                  size: 20,
+                  color: Color.lerp(color, Colors.white, 0.2),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    widget.label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Hk.title(15),
                   ),
-                  Center(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconTheme(
-                          data: IconThemeData(
-                            color: Colors.white.withValues(alpha: 0.94),
-                            size: 22,
-                          ),
-                          child: widget.icon,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          widget.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.94),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
                   ),
-                  Positioned(
-                    right: 7,
-                    top: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.52),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.18),
-                        ),
-                      ),
-                      child: Text(
-                        'x${widget.count}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ],
-              ),
+                  child:
+                      widget.count > 0
+                          ? Text(
+                            '${widget.count}',
+                            style: Hk.number(13, color: color),
+                          )
+                          : Icon(Icons.add_rounded, size: 15, color: color),
+                ),
+              ],
             ),
           ),
-        );
-      },
-    );
-  }
-}
-
-class JokerBar extends StatelessWidget {
-  const JokerBar({
-    super.key,
-    required this.coins,
-    required this.premium,
-    required this.onExtraControl,
-    required this.onExtraTime,
-  });
-
-  final int coins;
-  final bool premium;
-  final VoidCallback onExtraControl;
-  final VoidCallback onExtraTime;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: StatPill(
-              label: premium ? 'Premium Coin' : 'Coin',
-              value: '$coins',
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton.tonalIcon(
-              onPressed: coins >= 35 ? onExtraControl : null,
-              icon: const Icon(Icons.track_changes),
-              label: const Text('Rota'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton.tonalIcon(
-              onPressed: coins >= 45 ? onExtraTime : null,
-              icon: const Icon(Icons.hardware),
-              label: const Text('Kirici'),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -9117,7 +8561,7 @@ class LevelSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 92,
+      height: 84,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         scrollDirection: Axis.horizontal,
@@ -9128,50 +8572,79 @@ class LevelSelector extends StatelessWidget {
           final selected = selectedIndex == index;
           final locked = index > unlockedIndex;
           final showdown = (index + 1) % 10 == 0;
+          final accent = showdown ? Hk.orange : Hk.cyan;
           return SizedBox(
-            width: 156,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: locked ? null : () => onSelected(index),
-              child: Ink(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color:
-                      selected
-                          ? const Color(0xff143f3a)
-                          : const Color(0xff161b22),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: selected ? const Color(0xff19f5a8) : Colors.white12,
+            width: 140,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: locked ? null : () => onSelected(index),
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        Text('Bolum ${index + 1}'),
-                        const Spacer(),
-                        if (showdown) ...[
-                          const Icon(
-                            Icons.local_fire_department,
-                            size: 15,
-                            color: Color(0xffff8a2a),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Icon(locked ? Icons.lock : Icons.lock_open, size: 16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.alphaBlend(
+                          accent.withValues(alpha: selected ? 0.26 : 0.06),
+                          const Color(0xff131c33),
+                        ),
+                        const Color(0xff0a1020),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      level.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
+                    border: Border.all(
+                      color:
+                          selected
+                              ? accent
+                              : Colors.white.withValues(alpha: 0.08),
                     ),
-                  ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'BÖLÜM ${index + 1}',
+                            style: Hk.caps(
+                              10,
+                              color: selected ? accent : Hk.textMuted,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (showdown)
+                            const Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 14,
+                              color: Hk.orange,
+                            ),
+                          if (locked)
+                            const Icon(
+                              Icons.lock_rounded,
+                              size: 14,
+                              color: Hk.textMuted,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        level.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Hk.title(
+                          15,
+                          color: locked ? Hk.textMuted : Hk.text,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -9190,45 +8663,41 @@ class LeaderboardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xff161b22),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
+    return HkPanel(
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xff2d3748),
-            foregroundColor: Colors.white,
-            child: Text('$rank'),
+          SizedBox(
+            width: 34,
+            child: Text(
+              '$rank',
+              textAlign: TextAlign.center,
+              style: Hk.headline(22, italic: true, color: Hk.textSoft),
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$rank. ${entry.name}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.title(17),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  '${entry.moves} oyun - son: B${entry.levelIndex + 1} ${entry.level}',
-                  style: const TextStyle(color: Colors.white70),
+                  '${entry.moves} oyun  ·  son B${entry.levelIndex + 1}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.body(12, color: Hk.textMuted),
                 ),
               ],
             ),
           ),
-          Text(
-            '${entry.score}',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+          Text(hkNumber(entry.score), style: Hk.number(20)),
         ],
       ),
     );
@@ -9243,60 +8712,25 @@ class TopThreePodium extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff101923), Color(0xff24170b), Color(0xff101923)],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child:
+              entries.length > 1
+                  ? PodiumCard(entry: entries[1], rank: 2)
+                  : const SizedBox(),
         ),
-        border: Border.all(
-          color: const Color(0xffffd166).withValues(alpha: 0.45),
+        Expanded(
+          child: PodiumCard(entry: entries.first, rank: 1, featured: true),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xffffd166).withValues(alpha: 0.18),
-            blurRadius: 28,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.emoji_events, color: Color(0xffffd166)),
-              const SizedBox(width: 8),
-              Text(
-                'Ilk 3',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const Spacer(),
-              const Text('Genel skor', style: TextStyle(color: Colors.white60)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (entries.length > 1)
-                Expanded(child: PodiumCard(entry: entries[1], rank: 2)),
-              Expanded(
-                child: PodiumCard(
-                  entry: entries.first,
-                  rank: 1,
-                  featured: true,
-                ),
-              ),
-              if (entries.length > 2)
-                Expanded(child: PodiumCard(entry: entries[2], rank: 3)),
-            ],
-          ),
-        ],
-      ),
+        Expanded(
+          child:
+              entries.length > 2
+                  ? PodiumCard(entry: entries[2], rank: 3)
+                  : const SizedBox(),
+        ),
+      ],
     );
   }
 }
@@ -9316,67 +8750,76 @@ class PodiumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (rank) {
-      1 => const Color(0xffffd166),
+      1 => Hk.gold,
       2 => const Color(0xffd7dee8),
       _ => const Color(0xffd1905a),
     };
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutBack,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
-      padding: EdgeInsets.fromLTRB(8, featured ? 16 : 10, 8, 10),
-      height: featured ? 174 : 138,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: featured ? 0.25 : 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.85), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: featured ? 0.24 : 0.12),
-            blurRadius: featured ? 22 : 14,
-          ),
-        ],
-      ),
+    final initial =
+        entry.name.isEmpty ? '?' : entry.name.characters.first.toUpperCase();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircleAvatar(
-            radius: featured ? 24 : 20,
-            backgroundColor: color,
-            foregroundColor: Colors.black,
-            child: Icon(
-              rank == 1 ? Icons.workspace_premium : Icons.emoji_events,
-              size: featured ? 26 : 20,
+          Container(
+            width: featured ? 66 : 54,
+            height: featured ? 66 : 54,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Hk.panelHi,
+              border: Border.all(color: color, width: featured ? 3 : 2),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.35),
+                  blurRadius: featured ? 22 : 12,
+                ),
+              ],
+            ),
+            child: Text(
+              initial,
+              style: Hk.headline(featured ? 28 : 22, color: color),
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            '#$rank',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
           Text(
             entry.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w900),
+            style: Hk.title(featured ? 16 : 14.5),
           ),
-          const SizedBox(height: 4),
           Text(
-            '${entry.score}',
+            hkNumber(entry.score),
             maxLines: 1,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w900,
-              fontSize: featured ? 24 : 19,
+            style: Hk.number(featured ? 18 : 15, color: color),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: featured ? 74 : (rank == 2 ? 54 : 40),
+            alignment: Alignment.topCenter,
+            padding: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: 0.32),
+                  color.withValues(alpha: 0.06),
+                ],
+              ),
+              border: Border(top: BorderSide(color: color, width: 2)),
             ),
-          ),
-          Text(
-            '${entry.moves} oyun',
-            maxLines: 1,
-            style: const TextStyle(color: Colors.white60, fontSize: 11),
+            child: Text(
+              '$rank',
+              style: Hk.headline(
+                featured ? 30 : 24,
+                italic: true,
+                color: color,
+              ),
+            ),
           ),
         ],
       ),
@@ -9398,121 +8841,48 @@ class GameHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff182433), Color(0xff111827), Color(0xff2a1f13)],
-        ),
-        border: Border.all(color: Colors.white12),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xff19f5a8).withValues(alpha: 0.08),
-            blurRadius: 24,
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xffffd28a),
-                  Color(0xffff8a2a),
-                  Color(0xff8a3710),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xffff8a2a).withValues(alpha: 0.3),
-                  blurRadius: 16,
+          // Actions (the back button) lead, as on every other game screen.
+          for (final action in actions)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.white.withValues(alpha: 0.06),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
                 ),
-              ],
+                child: IconTheme.merge(
+                  data: const IconThemeData(color: Hk.text, size: 22),
+                  child: action,
+                ),
+              ),
             ),
-            child: const Icon(Icons.sports_basketball, color: Colors.black87),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.headlineSmall),
+                Text('HOOP KEYS', style: Hk.caps(10.5, color: Hk.orange)),
                 const SizedBox(height: 2),
                 Text(
-                  subtitle,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Hk.headline(30, italic: true, spacing: 0.6),
                 ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: Hk.body(13)),
+                ],
               ],
             ),
           ),
-          ...actions,
-        ],
-      ),
-    );
-  }
-}
-
-class ScoreStrip extends StatelessWidget {
-  const ScoreStrip({super.key, required this.run});
-
-  final GameRun run;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: StatPill(label: 'Skor', value: '${run.score}')),
-          const SizedBox(width: 8),
-          Expanded(child: StatPill(label: 'Hamle', value: '${run.moves}')),
-          const SizedBox(width: 8),
-          Expanded(
-            child: StatPill(label: 'Sure', value: '${run.timeLeftSeconds}s'),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: StatPill(
-              label: 'Kontrol',
-              value: '${run.remainingNudges}/${run.maxNudges}',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class StatPill extends StatelessWidget {
-  const StatPill({super.key, required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xff161b22),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
         ],
       ),
     );
@@ -9537,7 +8907,7 @@ class OfflineFirebaseBanner extends StatelessWidget {
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Firebase baglantisi yok. Email/sifre girisi icin proje ayari gerekir.',
+              'Firebase bağlantısı yok. Email/şifre girişi için proje ayarı gerekir.',
             ),
           ),
         ],
@@ -9562,21 +8932,19 @@ class EmptyPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: Colors.white54),
-            const SizedBox(height: 10),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 6),
+            HkIconTile(icon: icon, color: Hk.textSoft, size: 56),
+            const SizedBox(height: 14),
             Text(
-              body,
+              title.toUpperCase(),
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+              style: Hk.headline(24, italic: true),
             ),
+            const SizedBox(height: 6),
+            Text(body, textAlign: TextAlign.center, style: Hk.body(14)),
           ],
         ),
       ),
@@ -9591,25 +8959,25 @@ class AuthCopy {
     if (code == 'unknown' ||
         serverMessage.contains('CONFIGURATION_NOT_FOUND') ||
         serverMessage.contains('PASSWORD_LOGIN_DISABLED')) {
-      return 'Firebase Authentication henuz acik degil. Console > Authentication > Sign-in method > Email/Password secenegini etkinlestir.';
+      return 'Firebase Authentication henüz açık değil. Console > Authentication > Sign-in method > Email/Password seçeneğini etkinleştir.';
     }
     return switch (code) {
-      'email-already-in-use' => 'Bu email zaten kayitli.',
-      'invalid-email' => 'Email formati hatali.',
-      'weak-password' => 'Sifre en az 6 karakter olmali.',
+      'email-already-in-use' => 'Bu email zaten kayıtlı.',
+      'invalid-email' => 'Email formatı hatalı.',
+      'weak-password' => 'Şifre en az 6 karakter olmalı.',
       'user-not-found' ||
       'wrong-password' ||
-      'invalid-credential' => 'Email veya sifre hatali.',
+      'invalid-credential' => 'Email veya şifre hatalı.',
       'operation-not-allowed' =>
-        'Firebase Console uzerinden Email/Password girisi acilmali.',
+        'Firebase Console üzerinden Email/Password girişi açılmalı.',
       'network-request-failed' =>
-        'Internet baglantisi yok veya Firebase erisilemiyor.',
+        'İnternet bağlantısı yok veya Firebase erişilemiyor.',
       _ =>
-        'Islem tamamlanamadi: $code${serverMessage.isEmpty ? '' : ' - $serverMessage'}',
+        'İşlem tamamlanamadı: $code${serverMessage.isEmpty ? '' : ' - $serverMessage'}',
     };
   }
 
   static String generic(Object error) {
-    return 'Islem tamamlanamadi. Firebase Authentication ayarlarini kontrol et: $error';
+    return 'İşlem tamamlanamadı. Firebase Authentication ayarlarını kontrol et: $error';
   }
 }

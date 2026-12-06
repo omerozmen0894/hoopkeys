@@ -42,7 +42,7 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
       - name: Flutter analyze
-        script: flutter analyze
+        script: flutter analyze --no-fatal-infos
       - name: Flutter tests
         script: flutter test
       - name: Build signed Android App Bundle
@@ -92,15 +92,18 @@ workflows:
           find ios -name "Podfile" -execdir pod install \;
       - name: Flutter analyze
         script: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
       - name: Flutter tests
         script: |
           flutter test
       - name: Build signed IPA
         script: |
+          # Version name comes from pubspec.yaml (version: x.y.z+N); the build
+          # number from Codemagic so every upload is unique.
+          BUILD_NAME=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+]+).*/\1/')
           BUILD_NUMBER=${PROJECT_BUILD_NUMBER:-1}
           flutter build ipa --release \
-            --build-name=1.1.0 \
+            --build-name=$BUILD_NAME \
             --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:

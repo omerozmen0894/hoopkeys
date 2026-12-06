@@ -31,8 +31,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
@@ -43,6 +41,21 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Only standard HTTPS/TLS (Firebase, AdMob, StoreKit): exempt from export compliance. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- AdMob app id: "Hoop Keys" (iOS). -->
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-5053181094115035~1636900625</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Sana daha ilgili reklamlar gösterebilmek için bu izni istiyoruz. İzin vermesen de oyun aynen çalışır; yalnızca reklamlar kişiselleştirilmez.</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>
