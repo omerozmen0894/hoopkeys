@@ -48,13 +48,13 @@ oyun ilerlemesini, coin/joker durumunu ve ilgili siralama verilerini kalici
 olarak siler.
 
 Yardim veya ek veri silme talepleri icin destek adresinden iletisime gecilebilir:
-t9367941@gmail.com
+info@innovaciontec.com
 
 ## KVKK (Turkiye)
 
-Turkiye'deki kullanicilar icin 6698 sayili KVKK kapsamindaki aydinlatma metni (hukuki sebepler, yurt disina aktarim, basvuru haklari): https://omerozmen0894.github.io/kvkk.html
+Turkiye'deki kullanicilar icin 6698 sayili KVKK kapsamindaki aydinlatma metni (hukuki sebepler, yurt disina aktarim, basvuru haklari): https://innovaciontec.com/mobil-oyunlar/kvkk/
 
 ## Iletisim
 
 Gizlilik politikasi hakkinda sorular icin:
-t9367941@gmail.com
+info@innovaciontec.com

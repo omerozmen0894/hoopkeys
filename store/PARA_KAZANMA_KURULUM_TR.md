@@ -10,7 +10,7 @@ Kodda hazır olanlar:
   - Geçiş reklamı yalnızca "Sonraki bölüm"e basınca çıkar. Sınırları: 8. bölümden önce yok, en fazla 3 bölümde ve 3 dakikada bir, oturumun ilk 2 dakikasında ve kayıptan sonra yok.
   - Reklam içeriği aile dostu (PG) ile sınırlı.
 - Avrupa izin formu (Google UMP) ve Profil > "Gizlilik seçenekleri".
-- **KVKK (Türkiye):** Google'ın formu yalnızca Avrupa'da çıkar. Türkiye'deki oyunculara Android'de bir kez "Kişiselleştirilmiş reklam" izni sorulur ("İzin ver" / "İzin verme" eşit seçenekler); Profil'deki "Kişiselleştirilmiş reklamlar" düğmesiyle değiştirilir. iOS'ta izin, takip (ATT) penceresidir. İzin yoksa reklamlar kişiselleştirilmeden istenir. Tam metin: `https://omerozmen0894.github.io/kvkk.html`.
+- **KVKK (Türkiye):** Google'ın formu yalnızca Avrupa'da çıkar. Türkiye'deki oyunculara Android'de bir kez "Kişiselleştirilmiş reklam" izni sorulur ("İzin ver" / "İzin verme" eşit seçenekler); Profil'deki "Kişiselleştirilmiş reklamlar" düğmesiyle değiştirilir. iOS'ta izin, takip (ATT) penceresidir. İzin yoksa reklamlar kişiselleştirilmeden istenir. Tam metin: `https://innovaciontec.com/mobil-oyunlar/kvkk/`.
 - iOS takip izni (ATT) penceresi.
 - Uygulama içi satın almalar:
   - Premium, Reklamsız, Başlangıç Paketi ve 3 coin paketi.
@@ -93,3 +93,11 @@ Mağazalar her ülke için fiyatı kendisi dönüştürür; Türkiye fiyatını 
 - Önizleme APK'sı `--dart-define=ADS_TEST=true` ile derlenir ve Google'ın **test reklamlarını** gösterir.
 - Mağaza ürünleri yalnızca Play'den (dahili test kanalı) yüklenen sürümde görünür.
 - Gerçek reklamlara kendi telefonundan tıklama. AdMob hesabı askıya alınabilir. Kendi cihazını AdMob > Ayarlar > Test cihazları'na ekle.
+
+## Web sitesi (innovaciontec.com)
+
+- Sayfalar "Innovaciontec Mobil Oyunlar" WordPress eklentisiyle gelir (Araçlar > Mobil Oyunlar).
+- Gizlilik politikası URL'si: `https://innovaciontec.com/mobil-oyunlar/hoop-keys-gizlilik-politikasi/`
+- Hesap silme URL'si (Play > Veri güvenliği): `https://innovaciontec.com/mobil-oyunlar/hoop-keys-hesap-silme/`
+- KVKK aydınlatma metni: `https://innovaciontec.com/mobil-oyunlar/kvkk/`
+- Web sitesi / pazarlama URL'si: `https://innovaciontec.com` (AdMob app-ads.txt'yi buradan okur: `https://innovaciontec.com/app-ads.txt`).

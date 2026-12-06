@@ -1039,12 +1039,12 @@ class HkPrivacyPolicyPage extends StatelessWidget {
     ),
     (
       'KVKK (Türkiye)',
-      'Kişisel verilerin 6698 sayılı KVKK kapsamında yukarıdaki amaçlarla işlenir. Hukuki sebepler: hizmetin sunulması (sözleşme), meşru menfaat (güvenlik, hata ayıklama, kişiselleştirilmemiş reklam) ve kişiselleştirilmiş reklam için açık rızan. Veriler, hizmet sağlayıcıların (Google, Apple) yurt dışındaki sunucularına aktarılır. Kişiselleştirilmiş reklam iznini Android\'de Profil > Kişiselleştirilmiş reklamlar, iOS\'ta telefonun Ayarlar > Gizlilik ve Güvenlik > Takip bölümünden geri alabilirsin. KVKK 11. maddedeki haklarını (bilgi isteme, düzeltme, silme, itiraz ve diğerleri) kullanmak için t9367941@gmail.com adresine yazabilirsin; başvurular en geç 30 gün içinde ücretsiz yanıtlanır. Aydınlatma metninin tamamı: omerozmen0894.github.io/kvkk.html',
+      'Kişisel verilerin 6698 sayılı KVKK kapsamında yukarıdaki amaçlarla işlenir. Hukuki sebepler: hizmetin sunulması (sözleşme), meşru menfaat (güvenlik, hata ayıklama, kişiselleştirilmemiş reklam) ve kişiselleştirilmiş reklam için açık rızan. Veriler, hizmet sağlayıcıların (Google, Apple) yurt dışındaki sunucularına aktarılır. Kişiselleştirilmiş reklam iznini Android\'de Profil > Kişiselleştirilmiş reklamlar, iOS\'ta telefonun Ayarlar > Gizlilik ve Güvenlik > Takip bölümünden geri alabilirsin. KVKK 11. maddedeki haklarını (bilgi isteme, düzeltme, silme, itiraz ve diğerleri) kullanmak için info@innovaciontec.com adresine yazabilirsin; başvurular en geç 30 gün içinde ücretsiz yanıtlanır. Aydınlatma metninin tamamı: innovaciontec.com/mobil-oyunlar/kvkk',
     ),
     ('Çocuklar', 'Hoop Keys 13 yaşından küçük çocuklara yönelik değildir.'),
     (
       'Silme ve iletişim',
-      'Hesabını Profil ekranından kalıcı olarak silebilirsin. Sorular ve silme talepleri için: t9367941@gmail.com',
+      'Hesabını Profil ekranından kalıcı olarak silebilirsin. Sorular ve silme talepleri için: info@innovaciontec.com',
     ),
   ];
 
