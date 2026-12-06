@@ -9,7 +9,8 @@ Kodda hazır olanlar:
     - Market'te "ücretsiz coin" (+120, günde 5).
   - Geçiş reklamı yalnızca "Sonraki bölüm"e basınca çıkar. Sınırları: 8. bölümden önce yok, en fazla 3 bölümde ve 3 dakikada bir, oturumun ilk 2 dakikasında ve kayıptan sonra yok.
   - Reklam içeriği aile dostu (PG) ile sınırlı.
-- Avrupa / KVKK izin formu (Google UMP) ve Profil > "Gizlilik seçenekleri".
+- Avrupa izin formu (Google UMP) ve Profil > "Gizlilik seçenekleri".
+- **KVKK (Türkiye):** Google'ın formu yalnızca Avrupa'da çıkar. Türkiye'deki oyunculara Android'de bir kez "Kişiselleştirilmiş reklam" izni sorulur ("İzin ver" / "İzin verme" eşit seçenekler); Profil'deki "Kişiselleştirilmiş reklamlar" düğmesiyle değiştirilir. iOS'ta izin, takip (ATT) penceresidir. İzin yoksa reklamlar kişiselleştirilmeden istenir. Tam metin: `https://omerozmen0894.github.io/kvkk.html`.
 - iOS takip izni (ATT) penceresi.
 - Uygulama içi satın almalar:
   - Premium, Reklamsız, Başlangıç Paketi ve 3 coin paketi.

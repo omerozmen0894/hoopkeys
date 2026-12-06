@@ -58,6 +58,7 @@ class TapDropArenaApp extends StatefulWidget {
 
 class _TapDropArenaAppState extends State<TapDropArenaApp> {
   late bool _firebaseReady;
+  final _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -68,8 +69,15 @@ class _TapDropArenaAppState extends State<TapDropArenaApp> {
     }
     // Consent form, tracking prompt and ads once the first frame is up.
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => unawaited(HkAds.instance.start()),
+      (_) => unawaited(HkAds.instance.start(askKvkk: _askKvkk)),
     );
+  }
+
+  /// The KVKK question about personalised ads (players in Türkiye).
+  Future<bool?> _askKvkk() async {
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return null;
+    return showHkKvkkConsentDialog(context);
   }
 
   Future<void> _bootFirebase() async {
@@ -81,6 +89,7 @@ class _TapDropArenaAppState extends State<TapDropArenaApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Hoop Keys',
       theme: Hk.theme(),
@@ -5279,6 +5288,52 @@ class _AccountScreenState extends State<AccountScreen> {
                       subtitle: 'Reklam izinlerini gözden geçir',
                       color: Hk.cyan,
                       onTap: () => HkAds.instance.showPrivacyOptions(),
+                    ),
+                  );
+                },
+              ),
+              ListenableBuilder(
+                listenable: HkAds.instance,
+                builder: (context, _) {
+                  if (!HkAds.instance.kvkkSwitchVisible) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: HkPanel(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          const HkIconTile(
+                            icon: Icons.ads_click_rounded,
+                            color: Hk.cyan,
+                            size: 38,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'KİŞİSELLEŞTİRİLMİŞ REKLAMLAR',
+                                  style: Hk.title(16),
+                                ),
+                                Text(
+                                  'İlgi alanına göre reklam (KVKK izni)',
+                                  style: Hk.body(12, color: Hk.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: HkAds.instance.kvkkConsent == true,
+                            onChanged: HkAds.instance.setKvkkConsent,
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },

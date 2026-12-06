@@ -57,9 +57,15 @@ class HkAdIds {
 // Ads: consent, tracking permission, rewarded and interstitial
 // ---------------------------------------------------------------------------
 
-/// Google Mobile Ads with the UMP consent flow (GDPR / KVKK), the iOS
-/// tracking prompt, a rewarded ad kept ready, and a capped interstitial at
-/// natural breaks only.
+/// Google Mobile Ads with the UMP consent flow (GDPR), the KVKK choice for
+/// Türkiye, the iOS tracking prompt, a rewarded ad kept ready, and a capped
+/// interstitial at natural breaks only.
+///
+/// KVKK: Google's consent form only covers the EEA, the UK and Switzerland.
+/// Players in Türkiye get personalised ads only with explicit consent: on
+/// Android the game asks once (Profil can change it), on iOS the system
+/// tracking prompt is the consent. Otherwise ads are requested
+/// non-personalised.
 class HkAds extends ChangeNotifier {
   HkAds._();
 
@@ -67,6 +73,19 @@ class HkAds extends ChangeNotifier {
 
   static bool get platformSupported =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  static const _kvkkKey = 'hk_kvkk_personalized_ads';
+
+  /// Whether the device settings point to Türkiye: the region of the system
+  /// locale (`tr_TR`, `en_TR`) or Turkish among the preferred languages.
+  @visibleForTesting
+  static bool isTurkey(String localeName, List<Locale> locales) {
+    final parts = localeName.toLowerCase().split(RegExp(r'[-_.@]'));
+    if (parts.first == 'tr' || (parts.length > 1 && parts[1] == 'tr')) {
+      return true;
+    }
+    return locales.any((l) => l.languageCode == 'tr' || l.countryCode == 'TR');
+  }
 
   bool _started = false;
   bool _canRequestAds = false;
@@ -81,9 +100,30 @@ class HkAds extends ChangeNotifier {
   int _winsSinceInterstitial = 0;
   DateTime? _lastFullScreenAd;
   final DateTime _sessionStart = DateTime.now();
+  bool _kvkkRegion = false;
+  bool? _kvkkConsent;
+  bool _trackingAuthorized = false;
 
   bool get rewardedReady => _rewarded != null;
   bool get privacyOptionsRequired => _privacyOptionsRequired;
+
+  /// True for players in Türkiye who are not covered by Google's form.
+  bool get kvkkApplies => _kvkkRegion;
+
+  /// The answer to the in-app question; null while not asked.
+  bool? get kvkkConsent => _kvkkConsent;
+
+  /// The personalised-ads switch on the profile screen. Android only: on
+  /// iOS the choice is the system tracking setting.
+  bool get kvkkSwitchVisible => _kvkkRegion && !Platform.isIOS;
+
+  bool get _personalized {
+    if (!_kvkkRegion) return true;
+    if (Platform.isIOS) return _trackingAuthorized;
+    return _kvkkConsent == true;
+  }
+
+  AdRequest get _adRequest => AdRequest(nonPersonalizedAds: !_personalized);
 
   /// Interstitials are off for Premium or "remove ads" owners; rewarded ads
   /// stay available because the player chooses them.
@@ -95,12 +135,20 @@ class HkAds extends ChangeNotifier {
     }
   }
 
-  Future<void> start() async {
+  /// [askKvkk] asks a player in Türkiye about personalised ads and returns
+  /// the answer (null when there was none).
+  Future<void> start({Future<bool?> Function()? askKvkk}) async {
     if (_started || !platformSupported) return;
     _started = true;
     try {
       await _gatherConsent();
-      if (Platform.isIOS) await _requestTracking();
+      await _checkKvkk();
+      if (Platform.isIOS) {
+        await _requestTracking();
+      } else if (_kvkkRegion && _kvkkConsent == null && askKvkk != null) {
+        final answer = await askKvkk();
+        if (answer != null) await setKvkkConsent(answer);
+      }
       _canRequestAds = await ConsentInformation.instance.canRequestAds();
       if (!_canRequestAds) return;
       await MobileAds.instance.initialize();
@@ -147,13 +195,60 @@ class HkAds extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _checkKvkk() async {
+    try {
+      final status = await ConsentInformation.instance.getConsentStatus();
+      final googleAsks =
+          status == ConsentStatus.required || status == ConsentStatus.obtained;
+      _kvkkRegion =
+          !googleAsks &&
+          isTurkey(
+            Platform.localeName,
+            WidgetsBinding.instance.platformDispatcher.locales,
+          );
+      final prefs = await SharedPreferences.getInstance();
+      _kvkkConsent = prefs.getBool(_kvkkKey);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// Saves the KVKK choice; ads already loaded with the old one are reloaded.
+  Future<void> setKvkkConsent(bool allow) async {
+    final changed = _kvkkConsent != allow;
+    _kvkkConsent = allow;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kvkkKey, allow);
+    } catch (_) {}
+    if (!changed || !_canRequestAds) return;
+    _rewarded?.dispose();
+    _rewarded = null;
+    _interstitial?.dispose();
+    _interstitial = null;
+    notifyListeners();
+    _loadRewarded();
+    _loadInterstitial();
+  }
+
   Future<void> _requestTracking() async {
     try {
-      final status = await AppTrackingTransparency.trackingAuthorizationStatus;
+      var status = await AppTrackingTransparency.trackingAuthorizationStatus;
       if (status == TrackingStatus.notDetermined) {
+        // iOS only shows the prompt while the app is active.
+        for (
+          var i = 0;
+          i < 20 &&
+              WidgetsBinding.instance.lifecycleState !=
+                  AppLifecycleState.resumed;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
         await Future<void>.delayed(const Duration(milliseconds: 500));
-        await AppTrackingTransparency.requestTrackingAuthorization();
+        status = await AppTrackingTransparency.requestTrackingAuthorization();
       }
+      _trackingAuthorized = status == TrackingStatus.authorized;
     } catch (_) {}
   }
 
@@ -178,7 +273,7 @@ class HkAds extends ChangeNotifier {
     _loadingRewarded = true;
     RewardedAd.load(
       adUnitId: id,
-      request: const AdRequest(),
+      request: _adRequest,
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
           _loadingRewarded = false;
@@ -212,7 +307,7 @@ class HkAds extends ChangeNotifier {
     _loadingInterstitial = true;
     InterstitialAd.load(
       adUnitId: id,
-      request: const AdRequest(),
+      request: _adRequest,
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _loadingInterstitial = false;
@@ -801,6 +896,120 @@ class _PremiumCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// KVKK question about personalised ads (players in Türkiye)
+// ---------------------------------------------------------------------------
+
+/// Asks a player in Türkiye whether ads may be personalised (explicit
+/// consent under KVKK). Both answers are equally easy to pick and the game
+/// works the same either way. Returns the answer.
+Future<bool?> showHkKvkkConsentDialog(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: Colors.black.withValues(alpha: 0.72),
+    builder: (_) => const _HkKvkkConsentDialog(),
+  );
+}
+
+class _HkKvkkConsentDialog extends StatelessWidget {
+  const _HkKvkkConsentDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Hk.bg0,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: HkPanel(
+              radius: 24,
+              accent: Hk.cyan,
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const HkIconTile(
+                          icon: Icons.ads_click_rounded,
+                          color: Hk.cyan,
+                          size: 44,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('REKLAM TERCİHİN', style: Hk.title(19)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Hoop Keys ücretsiz kalsın diye reklam gösterir. İzin verirsen Google, reklam kimliğini ve cihaz bilgilerini kullanarak sana ilgi alanlarına göre reklam gösterebilir. Bu veriler yurt dışındaki Google sunucularına aktarılır.',
+                      style: Hk.body(14),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'İzin vermezsen oyun aynen çalışır; yalnızca kişiselleştirilmemiş reklamlar görürsün. Kararını Profil ekranından istediğin zaman değiştirebilirsin.',
+                      style: Hk.body(14),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed:
+                            () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const HkPrivacyPolicyPage(),
+                              ),
+                            ),
+                        child: Text(
+                          'KVKK aydınlatma metni',
+                          style: Hk.body(13.5, color: Hk.cyan),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HkGhostButton(
+                            label: 'İzin verme',
+                            icon: Icons.close_rounded,
+                            onPressed: () => Navigator.of(context).pop(false),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: HkGhostButton(
+                            label: 'İzin ver',
+                            icon: Icons.check_rounded,
+                            onPressed: () => Navigator.of(context).pop(true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Privacy policy inside the app (App Store guideline 5.1.1 asks for it)
 // ---------------------------------------------------------------------------
 
@@ -818,7 +1027,7 @@ class HkPrivacyPolicyPage extends StatelessWidget {
     ),
     (
       'Reklamlar (Google AdMob)',
-      'Oyun ücretsiz kalsın diye isteğe bağlı ödüllü reklamlar ve bölüm aralarında sınırlı sayıda geçiş reklamı gösterilir. Google; reklam kimliği, cihaz ve uygulama bilgileri, IP\'den çıkarılan yaklaşık konum ve reklam etkileşimleri gibi verileri reklamları göstermek, ölçmek ve izin verdiysen kişiselleştirmek için işleyebilir. Avrupa\'daki kullanıcılardan izin alınır; tercihini Profil > Gizlilik seçenekleri\'nden değiştirebilirsin. iOS\'ta takip izni vermezsen kişiselleştirilmemiş reklam görürsün. Reklamlar aile dostu içerikle sınırlıdır.',
+      'Oyun ücretsiz kalsın diye isteğe bağlı ödüllü reklamlar ve bölüm aralarında sınırlı sayıda geçiş reklamı gösterilir. Google; reklam kimliği, cihaz ve uygulama bilgileri, IP\'den çıkarılan yaklaşık konum ve reklam etkileşimleri gibi verileri reklamları göstermek, ölçmek ve izin verdiysen kişiselleştirmek için işleyebilir. Avrupa\'daki kullanıcılardan Google\'ın formuyla, Türkiye\'deki kullanıcılardan uygulamada izin alınır; tercihini Profil ekranındaki gizlilik ayarlarından değiştirebilirsin. iOS\'ta takip izni vermezsen kişiselleştirilmemiş reklam görürsün. Reklamlar aile dostu içerikle sınırlıdır.',
     ),
     (
       'Satın almalar',
@@ -827,6 +1036,10 @@ class HkPrivacyPolicyPage extends StatelessWidget {
     (
       'Paylaşım',
       'Kişisel veriler satılmaz. Yalnızca gereken hizmet sağlayıcılarla (Google Firebase, Google AdMob, Apple ve Google ödeme sistemleri) bu amaçlarla paylaşılır.',
+    ),
+    (
+      'KVKK (Türkiye)',
+      'Kişisel verilerin 6698 sayılı KVKK kapsamında yukarıdaki amaçlarla işlenir. Hukuki sebepler: hizmetin sunulması (sözleşme), meşru menfaat (güvenlik, hata ayıklama, kişiselleştirilmemiş reklam) ve kişiselleştirilmiş reklam için açık rızan. Veriler, hizmet sağlayıcıların (Google, Apple) yurt dışındaki sunucularına aktarılır. Kişiselleştirilmiş reklam iznini Android\'de Profil > Kişiselleştirilmiş reklamlar, iOS\'ta telefonun Ayarlar > Gizlilik ve Güvenlik > Takip bölümünden geri alabilirsin. KVKK 11. maddedeki haklarını (bilgi isteme, düzeltme, silme, itiraz ve diğerleri) kullanmak için t9367941@gmail.com adresine yazabilirsin; başvurular en geç 30 gün içinde ücretsiz yanıtlanır. Aydınlatma metninin tamamı: omerozmen0894.github.io/kvkk.html',
     ),
     ('Çocuklar', 'Hoop Keys 13 yaşından küçük çocuklara yönelik değildir.'),
     (
@@ -850,7 +1063,7 @@ class HkPrivacyPolicyPage extends StatelessWidget {
                 children: [
                   GameHeader(
                     title: 'Gizlilik',
-                    subtitle: 'Hoop Keys gizlilik politikası · 5 Aralık 2026',
+                    subtitle: 'Hoop Keys gizlilik politikası · 6 Aralık 2026',
                     actions: [
                       IconButton(
                         tooltip: 'Geri',

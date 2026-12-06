@@ -33,7 +33,7 @@ Uygulama Firebase Authentication ve Cloud Firestore (hesap ve ilerleme), Google 
 
 Hoop Keys, ucretsiz kalabilmek icin Google AdMob ile reklam gosterir: oyuncunun kendi istegiyle izledigi odullu reklamlar (+1 can, 2 kat coin, joker, ucretsiz coin) ve bolum aralarinda sinirli sayida gecis reklami. Reklamlarin gosterilmesi, olculmesi ve izin verildiyse kisisellestirilmesi icin Google; reklam kimligi (Android Reklam Kimligi / iOS IDFA), cihaz ve uygulama bilgileri, IP adresinden cikarilan yaklasik konum ve reklam etkilesimleri gibi verileri isleyebilir.
 
-Avrupa Ekonomik Alani, Birlesik Krallik ve Isvicre'deki kullanicilardan Google'in izin formuyla onay alinir; tercih Profil > Gizlilik secenekleri ile degistirilebilir. iOS'ta Apple'in takip izni penceresi gosterilir; izin verilmezse kisisellestirilmemis reklam gosterilir. Ayrinti: https://policies.google.com/technologies/partner-sites
+Avrupa Ekonomik Alani, Birlesik Krallik ve Isvicre'deki kullanicilardan Google'in izin formuyla onay alinir; tercih Profil > Gizlilik secenekleri ile degistirilebilir. Turkiye'deki kullanicilardan kisisellestirilmis reklam icin uygulama icinde acik riza alinir; tercih Profil > Kisisellestirilmis reklamlar ile degistirilebilir. iOS'ta Apple'in takip izni penceresi gosterilir; izin verilmezse kisisellestirilmemis reklam gosterilir. Ayrinti: https://policies.google.com/technologies/partner-sites
 
 Reklamlar aile dostu icerikle sinirlandirilir. Uygulama 13 yasindan kucuk cocuklara yonelik degildir.
 
@@ -49,6 +49,10 @@ olarak siler.
 
 Yardim veya ek veri silme talepleri icin destek adresinden iletisime gecilebilir:
 t9367941@gmail.com
+
+## KVKK (Turkiye)
+
+Turkiye'deki kullanicilar icin 6698 sayili KVKK kapsamindaki aydinlatma metni (hukuki sebepler, yurt disina aktarim, basvuru haklari): https://omerozmen0894.github.io/kvkk.html
 
 ## Iletisim
 
